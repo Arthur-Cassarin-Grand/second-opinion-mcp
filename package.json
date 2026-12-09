@@ -1,0 +1,44 @@
+{
+  "name": "second-opinion-mcp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "types": "wrangler types",
+    "test": "esbuild test/parsers.ts --bundle --platform=node --format=esm --outfile=.test-out/parsers.mjs --log-level=warning && node .test-out/parsers.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "agents": "^0.35.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.172.1"
+  },
+  "version": "2.8.1",
+  "description": "Remote MCP server on Cloudflare Workers: Grok, Gemini and GPT challenge Claude's answers with sourced web search.",
+  "license": "MIT",
+  "cloudflare": {
+    "bindings": {
+      "MCP_TOKEN": {
+        "description": "Secret that protects your server (at least 24 characters). Generate one with `openssl rand -hex 32` and keep it: Claude asks for it."
+      },
+      "OPENROUTER_API_KEY": {
+        "description": "Required. Your [OpenRouter](https://openrouter.ai/keys) key. Set a credit limit on it."
+      },
+      "XAI_API_KEY": {
+        "description": "Optional. [xAI](https://console.x.ai) key: Grok called directly, with proof of web and X searches. Type `none` to skip."
+      },
+      "GEMINI_API_KEY": {
+        "description": "Optional. [Google AI Studio](https://aistudio.google.com/apikey) key from a project with billing enabled (free tier prompts may be used by Google). Type `none` to skip."
+      },
+      "OPENAI_API_KEY": {
+        "description": "Optional. [OpenAI](https://platform.openai.com/api-keys) key: GPT called directly, with its search queries listed. Type `none` to skip."
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "second-opinion-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    // Invocation logs record the request URL, which contains the token on /mcp/<token>.
+    "logs": { "enabled": true, "invocation_logs": false }
+  },
+  "workflows": [
+    {
+      "name": "second-opinion-jobs",
+      "binding": "JOBS",
+      "class_name": "OpinionJob",
+      // Briefs may contain client data: keep job state for 1 day only.
+      "default_retention": { "success_retention": "1 day", "error_retention": "1 day" }
+    }
+  ],
+  "vars": {
+    "MODEL_TIMEOUT_MS": "240000",
+    // Gemini via OpenRouter (fallback, or when GEMINI_API_KEY is not set)
+    "GEMINI_SLUG": "google/gemini-4-argon",
+    // Gemini via Google directly (when GEMINI_API_KEY is set)
+    "GEMINI_DIRECT_MODEL": "gemini-4-carbon",
+    // GPT passes in `challenge` when the caller does not say: off | critique | both
+    "CHALLENGE_OPENAI": "critique"
+  }
+  // Secrets (wrangler secret put): MCP_TOKEN, OPENROUTER_API_KEY, XAI_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY (the last 3 optional)
+}

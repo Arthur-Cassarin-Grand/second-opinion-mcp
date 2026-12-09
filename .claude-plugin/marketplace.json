@@ -1,0 +1,12 @@
+{
+  "name": "second-opinion",
+  "description": "Second opinion: Grok, Gemini and GPT challenge Claude's judgment answers through your own MCP server on Cloudflare.",
+  "owner": { "name": "Arthur Cassarin" },
+  "plugins": [
+    {
+      "name": "second-opinion",
+      "source": "./plugins/second-opinion",
+      "description": "/challenge skill plus the connection to your second-opinion MCP server (deploy the server first)."
+    }
+  ]
+}

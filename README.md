@@ -1,0 +1,109 @@
+# Second opinion : faites challenger Claude par Grok, Gemini et GPT
+
+Un serveur MCP à déployer sur **votre** compte Cloudflare, plus une commande `/challenge` pour Claude Code. Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), `/challenge` envoie la question à d'autres modèles, qui cherchent sur le web avec leurs propres sources et partent d'un contexte vierge :
+
+| passe | modèle | recherche |
+|---|---|---|
+| à l'aveugle (sans voir la réponse de Claude) | Grok 4.7, Gemini 4 | web + X pour Grok, Google pour Gemini |
+| critique de la réponse de Claude | Grok 4.7, Gemini 4, GPT-6.2 Astra | idem, plus la recherche web OpenAI |
+| référence | Claude Opus 5.5 sans contexte ni recherche | aucune |
+
+Le livrable est la **liste des désaccords**, jamais un consensus ni un vote. Pour chaque passe, le tableau récapitulatif indique les recherches réellement effectuées : requêtes Google, recherches X avec le nombre de posts lus, et pages consultées, telles que les fournisseurs les déclarent.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Arthur-Cassarin-Grand/second-opinion-mcp)
+
+## Avant de commencer : coût et données
+
+- **Coût** : environ **1,70 $ par `/challenge`** (6 appels de modèles avec recherche), facturé par les fournisseurs sur vos propres clés. Durée : 1 à 3 minutes. Côté Cloudflare, le plan Workers gratuit inclut les Workflows mais limite le calcul à 10 ms de CPU par étape : ce cas n'a pas été testé. En cas d'erreur de dépassement CPU, passez au plan Workers Paid (5 $ par mois).
+- **Plafonnez vos dépenses** sur chaque clé (OpenRouter, xAI, Google, OpenAI). Quiconque obtient votre `MCP_TOKEN` peut dépenser vos crédits.
+- **Données** : la question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic (en direct ou via OpenRouter). Le serveur les garde 1 jour (état des jobs Cloudflare) et ne les écrit jamais dans les logs. N'y mettez des données client que si vous avez le droit de les partager avec ces fournisseurs. Pour une clé Google, utilisez un projet **avec facturation activée** : sur le niveau gratuit, Google peut utiliser les prompts pour améliorer ses produits.
+
+## Installation
+
+### 1. Les clés
+
+| clé | obligatoire | à quoi elle sert |
+|---|---|---|
+| `MCP_TOKEN` | oui | protège votre serveur. Générez-la avec `openssl rand -hex 32` et gardez-la |
+| `OPENROUTER_API_KEY` | oui | [OpenRouter](https://openrouter.ai/keys) : suffit à faire tourner les 6 passes |
+| `XAI_API_KEY` | non | Grok en direct : preuve des recherches web et X |
+| `GEMINI_API_KEY` | non | Gemini en direct : liste des requêtes Google |
+| `OPENAI_API_KEY` | non | GPT en direct : liste des requêtes et des pages consultées |
+
+Avec OpenRouter seul, tout fonctionne, mais les recherches X et Google ne sont pas prouvées. Pour une clé optionnelle que vous n'avez pas, tapez `none`.
+
+### 2. Déployer le serveur
+
+Cliquez sur le bouton **Deploy to Cloudflare** ci-dessus. Cloudflare copie ce dépôt dans votre GitHub, vous demande les clés, puis déploie le Worker. Vérifiez ensuite :
+
+```sh
+curl https://second-opinion-mcp.<votre-sous-domaine>.workers.dev/health
+# ok second-opinion 2.8.1 (... grok via xai, gemini via google, openai via openai ...)
+```
+
+`/health` indique par quelle route passe chaque modèle.
+
+<details><summary>Déploiement manuel (sans le bouton)</summary>
+
+```sh
+git clone https://github.com/Arthur-Cassarin-Grand/second-opinion-mcp && cd second-opinion-mcp
+npm install
+npx wrangler secret put MCP_TOKEN
+npx wrangler secret put OPENROUTER_API_KEY
+npx wrangler secret put XAI_API_KEY        # optionnel
+npx wrangler secret put GEMINI_API_KEY     # optionnel
+npx wrangler secret put OPENAI_API_KEY     # optionnel
+npm test && npx wrangler deploy
+```
+</details>
+
+### 3. Brancher Claude
+
+**Claude Code** (recommandé : la commande `/challenge` est incluse) :
+
+```
+/plugin marketplace add Arthur-Cassarin-Grand/second-opinion-mcp
+/plugin install second-opinion@second-opinion
+```
+
+Le plugin vous demande l'URL du Worker (sans `/mcp`) et votre `MCP_TOKEN`, stocké de façon masquée. Redémarrez Claude Code.
+
+**Claude Desktop ou claude.ai** : Paramètres, Connecteurs, ajouter un connecteur personnalisé avec l'URL `https://second-opinion-mcp.<votre-sous-domaine>.workers.dev/mcp/<MCP_TOKEN>`. La commande `/challenge` n'y existe pas : demandez à Claude d'appeler l'outil `challenge` avec la question (brief neutre) et sa réponse (draft).
+
+## Utilisation
+
+Après une réponse de Claude que vous voulez éprouver :
+
+```
+/second-opinion:challenge
+/second-opinion:challenge hypothèses de prix
+```
+
+Claude rédige un brief neutre (sans trace de sa réponse), lance les 6 passes, puis affiche dans l'ordre : les réponses brutes, le tableau des désaccords, la vérification des faits nouveaux, ce qu'il change ou maintient, et les objections que ni sa réponse ni la référence Claude n'avaient vues.
+
+Options de l'outil `challenge` : `role` (perspective d'expert), `openai` (`off`, `critique` par défaut, ou `both`).
+
+## Réglages
+
+Variables dans `wrangler.jsonc` (ou dans le tableau de bord Cloudflare) :
+
+| variable | défaut | rôle |
+|---|---|---|
+| `CHALLENGE_OPENAI` | `critique` | passes GPT par défaut : `off`, `critique`, `both` |
+| `GEMINI_DIRECT_MODEL` | `gemini-4-carbon` | modèle Gemini en direct |
+| `GEMINI_SLUG` | `google/gemini-4-argon` | modèle Gemini via OpenRouter |
+| `MODEL_TIMEOUT_MS` | `240000` | délai maximal par modèle |
+
+Les autres identifiants de modèles sont dans `src/models.ts`. Ils changent vite : vérifiez-les si un modèle renvoie une erreur.
+
+## Limites connues
+
+- Les modèles décident eux-mêmes de chercher. Une passe sans recherche est signalée par un ⚠️.
+- Si une clé directe échoue (clé invalide, quota), la passe repart sur OpenRouter avec un avertissement : ses sources ne sont alors pas prouvées.
+- Les coûts Gemini et GPT sont estimés d'après les prix publics (signe `~`). Le coût de Grok est celui que renvoie xAI.
+- Claude Code coupe un appel d'outil MCP après 60 s environ. Les modèles tournent donc en tâche de fond, et Claude récupère le résultat avec `get_second_opinion`.
+- Un seul jeton partagé, sans limite de débit : ne le diffusez pas.
+
+## Licence
+
+MIT. Auteur : Arthur Cassarin ([LinkedIn](https://www.linkedin.com/in/arthur-cassarin-grand/)).

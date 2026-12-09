@@ -1,0 +1,32 @@
+{
+  "name": "second-opinion",
+  "displayName": "Second opinion",
+  "version": "1.0.0",
+  "description": "Manual /challenge: Grok, Gemini and GPT contest Claude's last judgment answer with sourced web search, through your own Cloudflare MCP server.",
+  "author": { "name": "Arthur Cassarin" },
+  "repository": "https://github.com/Arthur-Cassarin-Grand/second-opinion-mcp",
+  "license": "MIT",
+  "keywords": ["mcp", "second-opinion", "grok", "gemini", "gpt", "cloudflare"],
+  "userConfig": {
+    "server_url": {
+      "type": "string",
+      "title": "Server URL",
+      "description": "URL of your deployed Worker, e.g. https://second-opinion-mcp.your-subdomain.workers.dev (without /mcp).",
+      "required": true
+    },
+    "mcp_token": {
+      "type": "string",
+      "title": "MCP token",
+      "description": "The MCP_TOKEN secret you set when deploying the Worker.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "mcpServers": {
+    "second-opinion": {
+      "type": "http",
+      "url": "${user_config.server_url}/mcp",
+      "headers": { "Authorization": "Bearer ${user_config.mcp_token}" }
+    }
+  }
+}
