@@ -71,7 +71,8 @@ export const MODELS: Record<ModelKey, ModelSpec> = {
     slug: "qwen/qwen3.8-2.4t-a95b",
     label: "Qwen 3.8 2.4T",
     search: { engine: "exa", max_results: 8 },
-    provider: { only: ["fireworks"] },
+    // Fireworks hosts the default; Venice and Featherless (US datacenters) host qwen4-35b-a3b, selectable in the settings.
+    provider: { only: ["fireworks", "venice", "featherless"], order: ["fireworks", "venice", "featherless"] },
   },
   muse: {
     slug: "meta/muse-wonder",
