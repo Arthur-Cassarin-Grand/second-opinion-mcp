@@ -6,7 +6,7 @@ import { z } from "zod";
 import { callModel, DEFAULT_MODELS, MODELS, type ModelKey, type ModelResult } from "./models";
 import { buildPrompt, type Mode } from "./prompts";
 
-export const VERSION = "2.9.3";
+export const VERSION = "2.9.4";
 
 /** One model call: a model, a pass, a prompt. */
 export interface Task {
@@ -72,8 +72,13 @@ export const optKey = (v?: string) => {
 /** A checkbox left unchecked arrives as "false". Unset or unresolved placeholder = enabled. */
 export const isOff = (v?: string) => /^(false|0|no|off)$/i.test(v?.trim() ?? "");
 
-/** The three challengers; the Claude baseline alone is not a challenge. */
-export const CHALLENGERS: ModelKey[] = ["grok", "gemini", "openai"];
+export const isOn = (v?: string) => /^(true|1|yes|on)$/i.test(v?.trim() ?? "");
+
+/** Optional challengers (open-weight models, EU/US hosts only), critique pass only, off by default. */
+export const EXTRAS: ModelKey[] = ["kimi", "deepseek", "qwen"];
+
+/** Every challenger; the Claude baseline alone is not a challenge. */
+export const CHALLENGERS: ModelKey[] = ["grok", "gemini", "openai", ...EXTRAS];
 
 export type OpenAIMode = "off" | "critique" | "both";
 export const OPENAI_MODES = ["off", "critique", "both"] as const;
@@ -92,6 +97,9 @@ export function settingsFrom(env: {
   ENABLE_GEMINI?: string;
   ENABLE_GPT?: string;
   ENABLE_CLAUDE_BASELINE?: string;
+  ENABLE_KIMI?: string;
+  ENABLE_DEEPSEEK?: string;
+  ENABLE_QWEN?: string;
 }): Settings {
   const s: Settings = {
     openrouterKey: optKey(env.OPENROUTER_API_KEY) ?? "",
@@ -106,7 +114,9 @@ export function settingsFrom(env: {
       ] as Array<[ModelKey, string | undefined]>
     )
       .filter(([, v]) => isOff(v))
-      .map(([k]) => k),
+      .map(([k]) => k)
+      // Extra challengers are opt-in: off unless their box is checked ("true").
+      .concat(EXTRAS.filter((k) => !isOn({ kimi: env.ENABLE_KIMI, deepseek: env.ENABLE_DEEPSEEK, qwen: env.ENABLE_QWEN }[k as "kimi"]))),
   };
   const xai = optKey(env.XAI_API_KEY);
   const gem = optKey(env.GEMINI_API_KEY);
@@ -145,7 +155,7 @@ export async function runTask(s: Settings, t: Task): Promise<TaskResult> {
 // --- Task building -------------------------------------------------------------
 
 /** grok, gemini and openai always search: their sources are the point. */
-export const mustSearch = (k: ModelKey) => k === "grok" || k === "gemini" || k === "openai";
+export const mustSearch = (k: ModelKey) => k === "grok" || k === "gemini" || k === "openai" || EXTRAS.includes(k);
 
 export function task(model: ModelKey, mode: Mode, brief: string, draft: string | undefined, role: string | undefined, search: boolean, id?: string, label?: string): Task {
   const s = mustSearch(model) || search;
@@ -162,6 +172,7 @@ export function challengeTasks(brief: string, draft: string, role: string | unde
     task("grok", "critique", brief, draft, role, true),
     task("gemini", "critique", brief, draft, role, true),
     ...(openai !== "off" ? [task("openai", "critique", brief, draft, role, true)] : []),
+    ...EXTRAS.map((k) => task(k, "critique", brief, draft, role, true)),
     task("claude", "blind", brief, undefined, role, false, "claude-baseline", "Claude baseline (blank context, no search) — blind"),
   ];
   return all.filter((t) => !disabled.includes(t.model));
@@ -267,7 +278,7 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
       description:
         "Run the full challenge protocol in one background job: Grok (web + X search) and Gemini (Google search), each in blind mode " +
         "(answer the brief without seeing Claude's answer) and critique mode (attack the draft), GPT (web search) in critique mode, " +
-        "plus a blank-context Claude baseline (blind, no search). 6 calls by default. " +
+        "plus a blank-context Claude baseline (blind, no search). 6 calls by default. Optional extra critics if the user checked them: Kimi, DeepSeek, Qwen. " +
         "Waits up to 45 s, then returns a job_id: call get_second_opinion(job_id) until complete (2–4 min)." +
         offNote,
       inputSchema: z.object({
@@ -291,7 +302,7 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
     {
       description:
         "Ad-hoc single pass (prefer `challenge` for the full protocol). mode=blind: models answer the brief without seeing Claude's answer. " +
-        "mode=critique: models attack `draft`. Models: grok, gemini, openai (always search), claude, kimi, muse. " +
+        "mode=critique: models attack `draft`. Models: grok, gemini, openai, kimi, deepseek, qwen (always search), claude, muse. " +
         "Waits up to 45 s, then returns a job_id for get_second_opinion." +
         offNote,
       inputSchema: z.object({
@@ -299,7 +310,7 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
         mode: z.enum(["blind", "critique"]),
         draft: draft.optional().describe("Claude's answer, verbatim. Required for critique."),
         models: z.array(z.enum(MODEL_KEYS)).min(1).max(5).optional().describe(`Default: ${DEFAULT_MODELS.join(", ")}`),
-        search: z.boolean().optional().describe("Web search for claude/kimi/muse (default true). Ignored for grok, gemini and openai: they always search."),
+        search: z.boolean().optional().describe("Web search for claude/muse (default true). Ignored for the other models: they always search."),
         role,
       }),
     },

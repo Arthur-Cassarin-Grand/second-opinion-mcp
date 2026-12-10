@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "second-opinion",
   "display_name": "Second opinion",
-  "version": "2.9.3",
-  "description": "Grok, Gemini et GPT contestent les réponses de Claude, avec leurs propres recherches web.",
-  "long_description": "Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), lancez **/challenge** depuis le menu **+** de la conversation. Grok, Gemini et GPT répondent à la question sans voir la réponse de Claude, puis la critiquent, chacun avec sa propre recherche web. Claude liste ensuite les désaccords.\n\nSeule la clé **OpenRouter** est obligatoire. Les clés xAI, Google et OpenAI sont facultatives : elles prouvent quelles recherches ont été faites (X, Google, pages lues).\n\nCoût : environ 1,70 $ par /challenge, facturé sur vos clés. Durée : 1 à 3 minutes. La question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic.",
+  "version": "2.9.4",
+  "description": "GPT (et en option Grok, Gemini, Kimi, DeepSeek, Qwen) contestent les réponses de Claude, avec leurs propres recherches web.",
+  "long_description": "Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), lancez **/challenge** depuis le menu **+** de la conversation. Par défaut, GPT critique la réponse de Claude avec sa propre recherche web, et un Claude vierge (sans contexte) répond à la même question. Vous pouvez ajouter Grok, Gemini, Kimi, DeepSeek et Qwen dans les réglages ; les modèles chinois passent par des hébergeurs en Europe ou aux États-Unis, jamais en Chine. Claude liste ensuite les désaccords.\n\nSeule la clé **OpenRouter** est obligatoire. Les clés xAI, Google et OpenAI sont facultatives : elles prouvent quelles recherches ont été faites (X, Google, pages lues).\n\nCoût : environ 1,70 $ par /challenge, facturé sur vos clés. Durée : 1 à 3 minutes. La question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic.",
   "author": {
     "name": "Arthur Cassarin",
     "url": "https://www.linkedin.com/in/arthur-cassarin-grand/"
@@ -40,7 +40,10 @@
         "ENABLE_GROK": "${user_config.enable_grok}",
         "ENABLE_GEMINI": "${user_config.enable_gemini}",
         "ENABLE_GPT": "${user_config.enable_gpt}",
-        "ENABLE_CLAUDE_BASELINE": "${user_config.enable_claude_baseline}"
+        "ENABLE_CLAUDE_BASELINE": "${user_config.enable_claude_baseline}",
+        "ENABLE_KIMI": "${user_config.enable_kimi}",
+        "ENABLE_DEEPSEEK": "${user_config.enable_deepseek}",
+        "ENABLE_QWEN": "${user_config.enable_qwen}"
       }
     }
   },
@@ -97,32 +100,53 @@
       "sensitive": true,
       "required": false
     },
-    "enable_grok": {
-      "type": "boolean",
-      "title": "Activer Grok",
-      "description": "Grok (recherche web et X), à l'aveugle et en critique. Une case décochée l'emporte toujours sur ce que Claude demande.",
-      "default": true,
-      "required": false
-    },
-    "enable_gemini": {
-      "type": "boolean",
-      "title": "Activer Gemini",
-      "description": "Gemini (recherche Google), à l'aveugle et en critique. Une case décochée l'emporte toujours sur ce que Claude demande.",
-      "default": true,
-      "required": false
-    },
     "enable_gpt": {
       "type": "boolean",
-      "title": "Activer GPT",
+      "title": "GPT (OpenAI)",
       "description": "GPT (recherche web OpenAI), en critique. Décochez si vos briefs ne doivent pas partir chez OpenAI. Une case décochée l'emporte toujours sur ce que Claude demande.",
       "default": true,
       "required": false
     },
     "enable_claude_baseline": {
       "type": "boolean",
-      "title": "Activer la référence Claude",
-      "description": "Claude sans contexte ni recherche, pour vérifier ce que les autres modèles apportent de neuf. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "title": "Référence Claude vierge (recommandé)",
+      "description": "Claude sans contexte ni recherche : montre ce que les autres modèles apportent de vraiment neuf. Recommandé. Une case décochée l'emporte toujours sur ce que Claude demande.",
       "default": true,
+      "required": false
+    },
+    "enable_grok": {
+      "type": "boolean",
+      "title": "Ajouter Grok (facultatif)",
+      "description": "Grok (recherche web et X), à l'aveugle et en critique. Environ 0,60 $ de plus. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "default": false,
+      "required": false
+    },
+    "enable_gemini": {
+      "type": "boolean",
+      "title": "Ajouter Gemini (facultatif)",
+      "description": "Gemini (recherche Google), à l'aveugle et en critique. Environ 0,20 $ de plus. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "default": false,
+      "required": false
+    },
+    "enable_kimi": {
+      "type": "boolean",
+      "title": "Ajouter Kimi K3.1 Pro (facultatif)",
+      "description": "Critique par Kimi (Moonshot). Hébergé aux Pays-Bas (Nebius) ou aux États-Unis, jamais en Chine. Environ 0,10 $ de plus.",
+      "default": false,
+      "required": false
+    },
+    "enable_deepseek": {
+      "type": "boolean",
+      "title": "Ajouter DeepSeek V4 Pro (facultatif)",
+      "description": "Critique par DeepSeek. Hébergé aux Pays-Bas (Nebius) ou aux États-Unis, jamais en Chine. Environ 0,05 $ de plus.",
+      "default": false,
+      "required": false
+    },
+    "enable_qwen": {
+      "type": "boolean",
+      "title": "Ajouter Qwen 3.8 (facultatif)",
+      "description": "Critique par Qwen (Alibaba). Hébergé aux États-Unis (Fireworks), jamais en Chine. Environ 0,06 $ de plus.",
+      "default": false,
       "required": false
     }
   },

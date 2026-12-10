@@ -20,7 +20,7 @@ let failures = 0;
 const check = (n, c, x) => { console.log(`${c ? "PASS" : "FAIL"} ${n}${c ? "" : " " + JSON.stringify(x).slice(0, 500)}`); if (!c) failures++; };
 
 const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } });
-check("initialize: server name and version", init.result?.serverInfo?.name === "second-opinion" && init.result?.serverInfo?.version === "2.9.3", init);
+check("initialize: server name and version", init.result?.serverInfo?.name === "second-opinion" && init.result?.serverInfo?.version === "2.9.4", init);
 p.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
 const tools = await rpc("tools/list", {});
 const names = (tools.result?.tools ?? []).map((t) => t.name).sort();

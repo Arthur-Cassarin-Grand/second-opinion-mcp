@@ -2,7 +2,7 @@
 // (to prove which search sources were used); everything else goes through OpenRouter.
 // Slugs checked on 2026-12-09. Change them here only.
 
-export type ModelKey = "grok" | "gemini" | "openai" | "claude" | "kimi" | "muse";
+export type ModelKey = "grok" | "gemini" | "openai" | "claude" | "kimi" | "deepseek" | "qwen" | "muse";
 
 interface ModelSpec {
   slug: string;
@@ -53,8 +53,23 @@ export const MODELS: Record<ModelKey, ModelSpec> = {
     slug: "moonshotai/kimi-k3.1-pro",
     label: "Kimi K3.1 Pro",
     search: { engine: "exa", max_results: 8 },
-    // Keep client data off Moonshot's own (China-hosted) endpoint.
-    provider: { ignore: ["moonshotai"], zdr: true },
+    // Open-weight Chinese models: never routed to a host in China (or Moonshot/Alibaba, SG).
+    // `only` = allowed hosts, `order` = Europe first, then US. Hosts and HQ checked on 2026-12-10
+    // with GET /api/v1/models/<slug>/endpoints and /api/v1/providers (Nebius: NL; others: US).
+    provider: { only: ["nebius", "fireworks", "deepinfra", "together"], order: ["nebius", "fireworks", "deepinfra", "together"] },
+  },
+  deepseek: {
+    slug: "deepseek/deepseek-v4-pro-0813",
+    label: "DeepSeek V4 Pro",
+    search: { engine: "exa", max_results: 8 },
+    provider: { only: ["nebius", "deepinfra", "coreweave"], order: ["nebius", "deepinfra", "coreweave"] },
+  },
+  qwen: {
+    // Largest open-weight Qwen hosted outside China/Singapore; qwen4-max is Alibaba-only (SG).
+    slug: "qwen/qwen3.8-2.4t-a95b",
+    label: "Qwen 3.8 2.4T",
+    search: { engine: "exa", max_results: 8 },
+    provider: { only: ["fireworks"] },
   },
   muse: {
     slug: "meta/muse-wonder",
