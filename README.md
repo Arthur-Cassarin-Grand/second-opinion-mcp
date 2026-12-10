@@ -7,7 +7,7 @@ Une extension Claude Desktop, installée en un double-clic (ou un serveur MCP su
 | critique de la réponse de Claude | GPT-6.2 Astra (recherche web OpenAI) | coché par défaut |
 | référence | Claude Opus 5.5 sans contexte ni recherche (**recommandé**) | coché par défaut |
 | à l'aveugle (sans voir la réponse de Claude) et critique | Grok 4.7 (web + X), Gemini 4 (Google) | en option |
-| critique | Kimi K3.1 Pro, DeepSeek V4 Pro, Qwen 3.8, hébergés en Europe ou aux États-Unis | en option |
+| critique | Mistral Large 4 (France), Kimi K3.1 Pro, DeepSeek V4 Pro, Qwen 3.8 (Europe ou États-Unis, jamais en Chine) | en option |
 
 Le livrable est la **liste des désaccords**, jamais un consensus ni un vote. Pour chaque passe, le tableau récapitulatif indique les recherches réellement effectuées : requêtes Google, recherches X avec le nombre de posts lus, et pages consultées, telles que les fournisseurs les déclarent.
 
@@ -36,9 +36,10 @@ Dans les réglages de l'extension, une case par modèle :
 | Référence Claude vierge (**recommandé**) | coché | à l'aveugle, sans recherche | Anthropic via OpenRouter |
 | Grok | décoché | aveugle + critique | xAI |
 | Gemini | décoché | aveugle + critique | Google |
+| Mistral Large 4 | décoché | critique | Mistral (France) |
 | Kimi K3.1 Pro, DeepSeek V4 Pro, Qwen 3.8 | décochés | critique | Nebius (Pays-Bas) ou États-Unis, jamais en Chine |
 
-Une case décochée l'emporte toujours sur ce que Claude demande. Sur Cloudflare, les mêmes réglages passent par les variables `ENABLE_GPT`, `ENABLE_CLAUDE_BASELINE`, `ENABLE_GROK`, `ENABLE_GEMINI` (actives si absentes) et `ENABLE_KIMI`, `ENABLE_DEEPSEEK`, `ENABLE_QWEN` (inactives si absentes).
+Une case décochée l'emporte toujours sur ce que Claude demande. Sur Cloudflare, les mêmes réglages passent par les variables `ENABLE_GPT`, `ENABLE_CLAUDE_BASELINE`, `ENABLE_GROK`, `ENABLE_GEMINI` (actives si absentes) et `ENABLE_KIMI`, `ENABLE_DEEPSEEK`, `ENABLE_QWEN`, `ENABLE_MISTRAL` (inactives si absentes).
 
 Les clés sont gardées masquées par Claude Desktop. Les résultats des jobs sont gardés 1 jour dans un fichier temporaire privé de votre ordinateur, pour ne pas payer deux fois si l'extension redémarre.
 

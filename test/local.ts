@@ -17,7 +17,7 @@ check("optKey: unresolved placeholder is unset", optKey("${user_config.xai_api_k
 check("optKey: real key kept and trimmed", optKey("  sk-or-abc ") === "sk-or-abc" && optKey("none") === undefined);
 const empty = settingsFrom({ OPENROUTER_API_KEY: "sk-or-1", XAI_API_KEY: "${user_config.xai_api_key}", GEMINI_API_KEY: "", OPENAI_API_KEY: "${user_config.openai_api_key}" });
 check("OpenRouter-only: no direct key", empty.xaiKey === undefined && empty.geminiKey === undefined && empty.openaiKey === undefined, empty);
-check("OpenRouter-only: all routes openrouter", routes(empty) === "grok via openrouter, gemini via openrouter, openai via openrouter, disabled: kimi, deepseek, qwen", routes(empty));
+check("OpenRouter-only: all routes openrouter", routes(empty) === "grok via openrouter, gemini via openrouter, openai via openrouter, disabled: kimi, deepseek, qwen, mistral", routes(empty));
 check("defaults: 240 s timeout, GPT critique", empty.timeoutMs === 240_000 && empty.openaiDefault === "critique", empty);
 const full = settingsFrom({ OPENROUTER_API_KEY: "sk-or-1", XAI_API_KEY: "xai-1", GEMINI_API_KEY: "g-1", OPENAI_API_KEY: "sk-1" });
 check("all keys: direct routes", routes(full).startsWith("grok via xai, gemini via google, openai via openai"), routes(full));
@@ -26,12 +26,12 @@ check("missing OpenRouter key is empty", settingsFrom({ OPENROUTER_API_KEY: "${u
 // --- model checkboxes ---
 check("isOff: unchecked box is off", isOff("false") && isOff(" 0 ") && isOff("no"));
 check("isOff: checked, unset or placeholder stays on", !isOff("true") && !isOff(undefined) && !isOff("") && !isOff("${user_config.enable_gpt}"));
-check("defaults: Grok, Gemini, GPT, Claude on; Kimi, DeepSeek, Qwen off", empty.disabled.join(",") === "kimi,deepseek,qwen", empty.disabled);
-const desk = settingsFrom({ OPENROUTER_API_KEY: "k", ENABLE_GROK: "false", ENABLE_GEMINI: "false", ENABLE_GPT: "true", ENABLE_CLAUDE_BASELINE: "true", ENABLE_KIMI: "false", ENABLE_DEEPSEEK: "false", ENABLE_QWEN: "false" });
+check("defaults: Grok, Gemini, GPT, Claude on; Kimi, DeepSeek, Qwen off", empty.disabled.join(",") === "kimi,deepseek,qwen,mistral", empty.disabled);
+const desk = settingsFrom({ OPENROUTER_API_KEY: "k", ENABLE_GROK: "false", ENABLE_GEMINI: "false", ENABLE_GPT: "true", ENABLE_CLAUDE_BASELINE: "true", ENABLE_KIMI: "false", ENABLE_DEEPSEEK: "false", ENABLE_QWEN: "false", ENABLE_MISTRAL: "false" });
 const deskTasks = challengeTasks("A neutral brief of at least twenty characters.", "d", undefined, desk.openaiDefault, desk.disabled).map((t) => t.id);
 check("Desktop defaults: only GPT critique + Claude baseline", deskTasks.join(",") === "openai-critique,claude-baseline", deskTasks);
 const extras = settingsFrom({ OPENROUTER_API_KEY: "k", ENABLE_KIMI: "true", ENABLE_DEEPSEEK: "true", ENABLE_QWEN: "false" });
-check("checked extras are on, unchecked stay off", extras.disabled.join(",") === "qwen", extras.disabled);
+check("checked extras are on, unchecked stay off", extras.disabled.join(",") === "qwen,mistral", extras.disabled);
 const ext = challengeTasks("A neutral brief of at least twenty characters.", "d", undefined, "critique", extras.disabled).map((t) => t.id);
 check("checked extras add a critique pass each", ext.includes("kimi-critique") && ext.includes("deepseek-critique") && !ext.some((t) => t.startsWith("qwen")) && ext.length === 8, ext);
 const CN = ["moonshotai", "alibaba", "deepseek", "baidu", "novita", "siliconflow", "nex-agi"];
@@ -40,11 +40,11 @@ for (const k of EXTRAS) {
   check(`${k}: pinned to an allow-list of hosts, none in China/SG`, !!p?.only?.length && !p.only.some((h) => CN.includes(h)), p);
 }
 const noGpt = settingsFrom({ OPENROUTER_API_KEY: "k", ENABLE_GPT: "false", ENABLE_CLAUDE_BASELINE: "false", ENABLE_GROK: "true" });
-check("unchecked GPT and baseline are disabled", noGpt.disabled.join(",") === "openai,claude,kimi,deepseek,qwen", noGpt.disabled);
-check("routes line shows disabled models", routes(noGpt).endsWith("disabled: openai, claude, kimi, deepseek, qwen"), routes(noGpt));
+check("unchecked GPT and baseline are disabled", noGpt.disabled.join(",") === "openai,claude,kimi,deepseek,qwen,mistral", noGpt.disabled);
+check("routes line shows disabled models", routes(noGpt).endsWith("disabled: openai, claude, kimi, deepseek, qwen, mistral"), routes(noGpt));
 const both = challengeTasks("A neutral brief of at least twenty characters.", "d", undefined, "both", noGpt.disabled).map((t) => t.id);
 check("unchecked GPT wins over openai=both: no GPT pass, no baseline", both.join(",") === "grok-blind,gemini-blind,grok-critique,gemini-critique", both);
-check("all on: 6 default passes + 3 extra critiques", challengeTasks("A neutral brief of at least twenty characters.", "d", undefined, "critique", []).length === 9);
+check("all on: 6 default passes + 4 extra critiques", challengeTasks("A neutral brief of at least twenty characters.", "d", undefined, "critique", []).length === 10);
 
 // --- runner, with a fake OpenRouter that answers after a delay ---
 let calls = 0;

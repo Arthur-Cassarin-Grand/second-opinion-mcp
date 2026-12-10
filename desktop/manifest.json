@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "second-opinion",
   "display_name": "Second opinion",
-  "version": "2.9.5",
-  "description": "GPT (et en option Grok, Gemini, Kimi, DeepSeek, Qwen) contestent les réponses de Claude, avec leurs propres recherches web.",
-  "long_description": "Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), lancez **/challenge** depuis le menu **+** de la conversation. Par défaut, GPT critique la réponse de Claude avec sa propre recherche web, et un Claude vierge (sans contexte) répond à la même question. Vous pouvez ajouter Grok, Gemini, Kimi, DeepSeek et Qwen dans les réglages ; les modèles chinois passent par des hébergeurs en Europe ou aux États-Unis, jamais en Chine. Claude liste ensuite les désaccords.\n\nSeule la clé **OpenRouter** est obligatoire. Les clés xAI, Google et OpenAI sont facultatives : elles prouvent quelles recherches ont été faites (X, Google, pages lues).\n\nCoût : environ 1,70 $ par /challenge, facturé sur vos clés. Durée : 1 à 3 minutes. La question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic.",
+  "version": "2.9.6",
+  "description": "GPT (et en option Grok, Gemini, Kimi, DeepSeek, Qwen, Mistral) contestent les réponses de Claude, avec leurs propres recherches web.",
+  "long_description": "Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), lancez **/challenge** depuis le menu **+** de la conversation. Par défaut, GPT critique la réponse de Claude avec sa propre recherche web, et un Claude vierge (sans contexte) répond à la même question. Vous pouvez ajouter Grok, Gemini, Kimi, DeepSeek, Qwen et Mistral dans les réglages ; les modèles chinois passent par des hébergeurs en Europe ou aux États-Unis, jamais en Chine. Claude liste ensuite les désaccords.\n\nSeule la clé **OpenRouter** est obligatoire. Les clés xAI, Google et OpenAI sont facultatives : elles prouvent quelles recherches ont été faites (X, Google, pages lues).\n\nCoût : environ 1,70 $ par /challenge, facturé sur vos clés. Durée : 1 à 3 minutes. La question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic.",
   "author": {
     "name": "Arthur Cassarin",
     "url": "https://www.linkedin.com/in/arthur-cassarin-grand/"
@@ -22,7 +22,8 @@
     "grok",
     "gemini",
     "gpt",
-    "openrouter"
+    "openrouter",
+    "mistral"
   ],
   "server": {
     "type": "node",
@@ -50,7 +51,9 @@
         "MODEL_GEMINI": "${user_config.model_gemini}",
         "MODEL_KIMI": "${user_config.model_kimi}",
         "MODEL_DEEPSEEK": "${user_config.model_deepseek}",
-        "MODEL_QWEN": "${user_config.model_qwen}"
+        "MODEL_QWEN": "${user_config.model_qwen}",
+        "ENABLE_MISTRAL": "${user_config.enable_mistral}",
+        "MODEL_MISTRAL": "${user_config.model_mistral}"
       }
     }
   },
@@ -156,6 +159,13 @@
       "default": false,
       "required": false
     },
+    "enable_mistral": {
+      "type": "boolean",
+      "title": "Ajouter Mistral Large 4 (facultatif)",
+      "description": "Critique par Mistral, hébergé en France par Mistral lui-même, sans conservation des données. Environ 0,02 $ de plus.",
+      "default": false,
+      "required": false
+    },
     "model_gpt": {
       "type": "string",
       "title": "Modèle GPT (avancé)",
@@ -202,6 +212,13 @@
       "type": "string",
       "title": "Modèle Qwen (avancé)",
       "description": "Laissez vide pour le modèle par défaut (qwen/qwen3.8-2.4t-a95b ; qwen/qwen4-35b-a3b, plus petit, aussi possible). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
+      "default": "",
+      "required": false
+    },
+    "model_mistral": {
+      "type": "string",
+      "title": "Modèle Mistral (avancé)",
+      "description": "Laissez vide pour le modèle par défaut (mistralai/mistral-large-4-0). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
       "default": "",
       "required": false
     }

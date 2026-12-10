@@ -2,7 +2,7 @@
 // (to prove which search sources were used); everything else goes through OpenRouter.
 // Slugs checked on 2026-12-09. Change them here only.
 
-export type ModelKey = "grok" | "gemini" | "openai" | "claude" | "kimi" | "deepseek" | "qwen" | "muse";
+export type ModelKey = "grok" | "gemini" | "openai" | "claude" | "kimi" | "deepseek" | "qwen" | "mistral" | "muse";
 
 interface ModelSpec {
   slug: string;
@@ -73,6 +73,13 @@ export const MODELS: Record<ModelKey, ModelSpec> = {
     search: { engine: "exa", max_results: 8 },
     // Fireworks hosts the default; Venice and Featherless (US datacenters) host qwen4-35b-a3b, selectable in the settings.
     provider: { only: ["fireworks", "venice", "featherless"], order: ["fireworks", "venice", "featherless"] },
+  },
+  mistral: {
+    // Mistral Large 4 (2026-11), served only by Mistral itself (France, zero data retention endpoint).
+    slug: "mistralai/mistral-large-4-0",
+    label: "Mistral Large 4",
+    search: { engine: "exa", max_results: 8 },
+    provider: { only: ["mistral"] },
   },
   muse: {
     slug: "meta/muse-wonder",
