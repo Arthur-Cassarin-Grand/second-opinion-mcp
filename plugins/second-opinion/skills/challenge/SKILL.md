@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Goal: surface objections to Claude's last judgment answer from models with **different sources and a blank context**. The deliverable is the list of disagreements, never a consensus. No voting.
 
-Requires the `second-opinion` MCP server (tools `challenge` and `get_second_opinion`), deployed by the user on their own Cloudflare account (see the repository README). If they are not available, say so and STOP. Never replace it with a role-play critique by Claude itself: that defeats the purpose.
+Requires the `second-opinion` MCP tools `challenge` and `get_second_opinion`: either the Claude Desktop extension (`second-opinion.mcpb`) or the server deployed on the user's own Cloudflare account (see the repository README). The tool names may carry a prefix depending on the client (e.g. `mcp__second-opinion__challenge`). If they are not available, say so and STOP. Never replace it with a role-play critique by Claude itself: that defeats the purpose.
 
 Optional argument: a focus (e.g. `/challenge pricing assumptions`) or an extra perspective to pass as `role`.
 
@@ -27,7 +27,7 @@ A self-contained brief that an outside expert could answer with no access to thi
 Check before sending: "Could a reader guess Claude's answer from this brief?" If yes, rewrite.
 Show the brief to the user in the final output.
 
-Data: the brief and the draft are sent to xAI, Google, OpenAI and Anthropic (directly or through OpenRouter, depending on the server setup). If they contain client, personal or confidential data, check that the user may share it with these providers before calling the tool; if in doubt, ask. Pass `openai: "off"` if the user does not want OpenAI to receive it. Never add `kimi` or `muse` when the brief contains client data, unless the user explicitly asks.
+Data: the brief and the draft are sent to xAI, Google, OpenAI and Anthropic (directly or through OpenRouter, depending on which API keys the user configured). If they contain client, personal or confidential data, check that the user may share it with these providers before calling the tool; if in doubt, ask. Pass `openai: "off"` only if the user explicitly says OpenAI must not receive it; never set it on your own initiative (GPT is part of the standard protocol). Never add `kimi` or `muse` when the brief contains client data, unless the user explicitly asks.
 
 ## 3. Run the challenge
 Call the `challenge` tool **once** with `brief`, `draft` (verbatim) and, only if the user gave a focus/perspective, `role`. Leave `openai` unset (default: GPT critique only) unless the user asks for GPT in blind too (`both`) or for no GPT (`off`).
