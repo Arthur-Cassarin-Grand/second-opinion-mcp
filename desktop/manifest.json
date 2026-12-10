@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "second-opinion",
   "display_name": "Second opinion",
-  "version": "2.9.5",
-  "description": "GPT (et en option Grok, Gemini, Kimi, DeepSeek, Qwen) contestent les réponses de Claude, avec leurs propres recherches web.",
-  "long_description": "Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), lancez **/challenge** depuis le menu **+** de la conversation. Par défaut, GPT critique la réponse de Claude avec sa propre recherche web, et un Claude vierge (sans contexte) répond à la même question. Vous pouvez ajouter Grok, Gemini, Kimi, DeepSeek et Qwen dans les réglages ; les modèles chinois passent par des hébergeurs en Europe ou aux États-Unis, jamais en Chine. Claude liste ensuite les désaccords.\n\nSeule la clé **OpenRouter** est obligatoire. Les clés xAI, Google et OpenAI sont facultatives : elles prouvent quelles recherches ont été faites (X, Google, pages lues).\n\nCoût : environ 1,70 $ par /challenge, facturé sur vos clés. Durée : 1 à 3 minutes. La question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic.",
+  "version": "2.9.6",
+  "description": "GPT (et en option Grok, Gemini, Kimi, DeepSeek, Qwen, Mistral) contestent les réponses de Claude, avec leurs propres recherches web.",
+  "long_description": "🔴 **Après avoir collé votre clé, cliquez sur « Enregistrer » en bas des réglages**, sinon elle n'est pas gardée.\n\nAprès une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), lancez **/challenge** depuis le menu **+** de la conversation. Par défaut, GPT critique la réponse de Claude avec sa propre recherche web, et un Claude vierge (sans contexte) répond à la même question. Vous pouvez ajouter Grok, Gemini, Kimi, DeepSeek, Qwen et Mistral dans les réglages ; les modèles chinois passent par des hébergeurs en Europe ou aux États-Unis, jamais en Chine. Claude liste ensuite les désaccords.\n\nSeule la clé **OpenRouter** est obligatoire. Les clés xAI, Google et OpenAI sont facultatives : elles prouvent quelles recherches ont été faites (X, Google, pages lues).\n\nCoût : environ 1 € par exécution, facturé sur vos clés. Durée : 1 à 3 minutes. La question et la réponse de Claude partent chez les fournisseurs des modèles cochés (via OpenRouter, ou en direct avec leurs clés).",
   "author": {
     "name": "Arthur Cassarin",
     "url": "https://www.linkedin.com/in/arthur-cassarin-grand/"
@@ -22,7 +22,8 @@
     "grok",
     "gemini",
     "gpt",
-    "openrouter"
+    "openrouter",
+    "mistral"
   ],
   "server": {
     "type": "node",
@@ -50,7 +51,9 @@
         "MODEL_GEMINI": "${user_config.model_gemini}",
         "MODEL_KIMI": "${user_config.model_kimi}",
         "MODEL_DEEPSEEK": "${user_config.model_deepseek}",
-        "MODEL_QWEN": "${user_config.model_qwen}"
+        "MODEL_QWEN": "${user_config.model_qwen}",
+        "ENABLE_MISTRAL": "${user_config.enable_mistral}",
+        "MODEL_MISTRAL": "${user_config.model_mistral}"
       }
     }
   },
@@ -82,30 +85,9 @@
     "openrouter_api_key": {
       "type": "string",
       "title": "Clé OpenRouter (obligatoire)",
-      "description": "Créez-la sur openrouter.ai/keys et fixez-lui une limite de crédit. Elle suffit à faire tourner tout le protocole.",
+      "description": "🔴 Après avoir rempli ce formulaire, cliquez sur « Enregistrer » en bas, sinon rien n'est gardé. Créez la clé sur openrouter.ai/keys et fixez-lui une limite de crédit. Elle suffit à faire tourner tout le protocole.",
       "sensitive": true,
       "required": true
-    },
-    "xai_api_key": {
-      "type": "string",
-      "title": "Clé xAI (facultative, recommandée avec Grok)",
-      "description": "console.x.ai. Avec cette clé, Grok lance plus souvent de vraies recherches sur X et sur le web, et vous voyez lesquelles. Sans elle, Grok passe par OpenRouter et ses recherches ne sont pas prouvées.",
-      "sensitive": true,
-      "required": false
-    },
-    "gemini_api_key": {
-      "type": "string",
-      "title": "Clé Google AI Studio (facultative, recommandée avec Gemini)",
-      "description": "aistudio.google.com/apikey, sur un projet avec facturation activée. Avec cette clé, Gemini cherche sur Google et vous voyez ses requêtes et ses sources. Sans elle, Gemini passe par OpenRouter et ses sources ne remontent pas.",
-      "sensitive": true,
-      "required": false
-    },
-    "openai_api_key": {
-      "type": "string",
-      "title": "Clé OpenAI (facultative)",
-      "description": "platform.openai.com/api-keys. Avec cette clé, vous voyez les recherches et les pages lues par GPT. Sans elle, GPT passe par OpenRouter et ses recherches ne sont pas prouvées.",
-      "sensitive": true,
-      "required": false
     },
     "enable_gpt": {
       "type": "boolean",
@@ -135,6 +117,13 @@
       "default": false,
       "required": false
     },
+    "enable_mistral": {
+      "type": "boolean",
+      "title": "Ajouter Mistral Large 4 (facultatif)",
+      "description": "Critique par Mistral, hébergé en France par Mistral lui-même, sans conservation des données. Environ 0,02 $ de plus.",
+      "default": false,
+      "required": false
+    },
     "enable_kimi": {
       "type": "boolean",
       "title": "Ajouter Kimi K3.1 Pro (facultatif)",
@@ -154,6 +143,27 @@
       "title": "Ajouter Qwen 3.8 (facultatif)",
       "description": "Critique par Qwen (Alibaba). Hébergé aux États-Unis (Fireworks), jamais en Chine. Environ 0,06 $ de plus.",
       "default": false,
+      "required": false
+    },
+    "xai_api_key": {
+      "type": "string",
+      "title": "Clé xAI (facultative, recommandée avec Grok)",
+      "description": "console.x.ai. Avec cette clé, Grok lance plus souvent de vraies recherches sur X et sur le web, et vous voyez lesquelles. Sans elle, Grok passe par OpenRouter et ses recherches ne sont pas prouvées.",
+      "sensitive": true,
+      "required": false
+    },
+    "gemini_api_key": {
+      "type": "string",
+      "title": "Clé Google AI Studio (facultative, recommandée avec Gemini)",
+      "description": "aistudio.google.com/apikey, sur un projet avec facturation activée. Avec cette clé, Gemini cherche sur Google et vous voyez ses requêtes et ses sources. Sans elle, Gemini passe par OpenRouter et ses sources ne remontent pas.",
+      "sensitive": true,
+      "required": false
+    },
+    "openai_api_key": {
+      "type": "string",
+      "title": "Clé OpenAI (facultative)",
+      "description": "platform.openai.com/api-keys. Avec cette clé, vous voyez les recherches et les pages lues par GPT. Sans elle, GPT passe par OpenRouter et ses recherches ne sont pas prouvées.",
+      "sensitive": true,
       "required": false
     },
     "model_gpt": {
@@ -181,6 +191,13 @@
       "type": "string",
       "title": "Modèle Gemini (avancé)",
       "description": "Laissez vide pour le modèle par défaut (google/gemini-4-argon via OpenRouter, gemini-4-carbon avec une clé Google). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
+      "default": "",
+      "required": false
+    },
+    "model_mistral": {
+      "type": "string",
+      "title": "Modèle Mistral (avancé)",
+      "description": "Laissez vide pour le modèle par défaut (mistralai/mistral-large-4-0). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
       "default": "",
       "required": false
     },

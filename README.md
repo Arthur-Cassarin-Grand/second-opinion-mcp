@@ -7,7 +7,7 @@ Une extension Claude Desktop, installée en un double-clic (ou un serveur MCP su
 | critique de la réponse de Claude | GPT-6.2 Astra (recherche web OpenAI) | coché par défaut |
 | référence | Claude Opus 5.5 sans contexte ni recherche (**recommandé**) | coché par défaut |
 | à l'aveugle (sans voir la réponse de Claude) et critique | Grok 4.7 (web + X), Gemini 4 (Google) | en option |
-| critique | Kimi K3.1 Pro, DeepSeek V4 Pro, Qwen 3.8, hébergés en Europe ou aux États-Unis | en option |
+| critique | Mistral Large 4 (France), Kimi K3.1 Pro, DeepSeek V4 Pro, Qwen 3.8 (Europe ou États-Unis, jamais en Chine) | en option |
 
 Le livrable est la **liste des désaccords**, jamais un consensus ni un vote. Pour chaque passe, le tableau récapitulatif indique les recherches réellement effectuées : requêtes Google, recherches X avec le nombre de posts lus, et pages consultées, telles que les fournisseurs les déclarent.
 
@@ -15,7 +15,7 @@ Le livrable est la **liste des désaccords**, jamais un consensus ni un vote. Po
 
 ## Avant de commencer : coût et données
 
-- **Coût** : de 0,60 $ environ (réglages par défaut : GPT et la référence Claude) à 2 $ environ (tous les modèles cochés) par `/challenge`, facturé par les fournisseurs sur vos propres clés. Durée : 1 à 3 minutes. Côté Cloudflare, le plan Workers gratuit inclut les Workflows mais limite le calcul à 10 ms de CPU par étape : ce cas n'a pas été testé. En cas d'erreur de dépassement CPU, passez au plan Workers Paid (5 $ par mois).
+- **Coût** : environ **1 € par exécution** de `/challenge` avec les réglages par défaut (davantage si vous cochez d'autres modèles), facturé par les fournisseurs sur vos propres clés. Durée : 1 à 3 minutes. Côté Cloudflare, le plan Workers gratuit inclut les Workflows mais limite le calcul à 10 ms de CPU par étape : ce cas n'a pas été testé. En cas d'erreur de dépassement CPU, passez au plan Workers Paid (5 $ par mois).
 - **Plafonnez vos dépenses** sur chaque clé (OpenRouter, xAI, Google, OpenAI). Quiconque obtient votre `MCP_TOKEN` peut dépenser vos crédits.
 - **Données** : la question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic (en direct ou via OpenRouter). Le serveur les garde 1 jour (état des jobs Cloudflare) et ne les écrit jamais dans les logs. N'y mettez des données client que si vous avez le droit de les partager avec ces fournisseurs. Pour une clé Google, utilisez un projet **avec facturation activée** : sur le niveau gratuit, Google peut utiliser les prompts pour améliorer ses produits.
 
@@ -25,7 +25,7 @@ Aucun serveur à déployer : le MCP tourne sur votre ordinateur, dans Claude Des
 
 1. Téléchargez [`second-opinion.mcpb`](https://github.com/Arthur-Cassarin-Grand/second-opinion-mcp/releases/latest/download/second-opinion.mcpb).
 2. Double-cliquez dessus : Claude Desktop propose de l'installer.
-3. Collez votre clé [OpenRouter](https://openrouter.ai/keys) (la seule obligatoire), puis activez l'extension. Les clés xAI, Google et OpenAI sont facultatives (voir le tableau ci-dessous).
+3. Collez votre clé [OpenRouter](https://openrouter.ai/keys) (la seule obligatoire), cochez les modèles voulus, puis **cliquez sur « Enregistrer » en bas des réglages** (facile à manquer) et activez l'extension. Les clés xAI, Google et OpenAI sont facultatives (voir le tableau ci-dessous).
 4. Dans une conversation, après une réponse de Claude : menu **+**, puis **challenge**.
 
 Dans les réglages de l'extension, une case par modèle :
@@ -36,9 +36,10 @@ Dans les réglages de l'extension, une case par modèle :
 | Référence Claude vierge (**recommandé**) | coché | à l'aveugle, sans recherche | Anthropic via OpenRouter |
 | Grok | décoché | aveugle + critique | xAI |
 | Gemini | décoché | aveugle + critique | Google |
+| Mistral Large 4 | décoché | critique | Mistral (France) |
 | Kimi K3.1 Pro, DeepSeek V4 Pro, Qwen 3.8 | décochés | critique | Nebius (Pays-Bas) ou États-Unis, jamais en Chine |
 
-Une case décochée l'emporte toujours sur ce que Claude demande. Sur Cloudflare, les mêmes réglages passent par les variables `ENABLE_GPT`, `ENABLE_CLAUDE_BASELINE`, `ENABLE_GROK`, `ENABLE_GEMINI` (actives si absentes) et `ENABLE_KIMI`, `ENABLE_DEEPSEEK`, `ENABLE_QWEN` (inactives si absentes).
+Une case décochée l'emporte toujours sur ce que Claude demande. Sur Cloudflare, les mêmes réglages passent par les variables `ENABLE_GPT`, `ENABLE_CLAUDE_BASELINE`, `ENABLE_GROK`, `ENABLE_GEMINI` (actives si absentes) et `ENABLE_KIMI`, `ENABLE_DEEPSEEK`, `ENABLE_QWEN`, `ENABLE_MISTRAL` (inactives si absentes).
 
 Les clés sont gardées masquées par Claude Desktop. Les résultats des jobs sont gardés 1 jour dans un fichier temporaire privé de votre ordinateur, pour ne pas payer deux fois si l'extension redémarre.
 
