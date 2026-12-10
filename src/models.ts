@@ -2,7 +2,7 @@
 // (to prove which search sources were used); everything else goes through OpenRouter.
 // Slugs checked on 2026-12-09. Change them here only.
 
-export type ModelKey = "grok" | "gemini" | "openai" | "claude" | "kimi" | "muse";
+export type ModelKey = "grok" | "gemini" | "openai" | "claude" | "kimi" | "deepseek" | "qwen" | "muse";
 
 interface ModelSpec {
   slug: string;
@@ -53,8 +53,26 @@ export const MODELS: Record<ModelKey, ModelSpec> = {
     slug: "moonshotai/kimi-k3.1-pro",
     label: "Kimi K3.1 Pro",
     search: { engine: "exa", max_results: 8 },
-    // Keep client data off Moonshot's own (China-hosted) endpoint.
-    provider: { ignore: ["moonshotai"], zdr: true },
+    // Open-weight Chinese models: never routed to a host in China (or Moonshot/Alibaba, SG).
+    // `only` = allowed hosts, `order` = Europe first, then US. Hosts and HQ checked on 2026-12-10
+    // with GET /api/v1/models/<slug>/endpoints and /api/v1/providers (Nebius: NL; others: US).
+    provider: { only: ["nebius", "fireworks", "deepinfra", "together"], order: ["nebius", "fireworks", "deepinfra", "together"] },
+  },
+  deepseek: {
+    // Strongest DeepSeek (V4 Pro GA, 2026-08-13; no V4.1 Pro on OpenRouter as of 2026-12-10).
+    // V4.1 Flash (deepseek/deepseek-v4.1-flash-1017) can be chosen in the settings: Mistral (FR) hosts it.
+    slug: "deepseek/deepseek-v4-pro-0813",
+    label: "DeepSeek V4 Pro",
+    search: { engine: "exa", max_results: 8 },
+    provider: { only: ["nebius", "mistral", "deepinfra", "coreweave"], order: ["nebius", "mistral", "deepinfra", "coreweave"] },
+  },
+  qwen: {
+    // Largest open-weight Qwen hosted outside China/Singapore; qwen4-max is Alibaba-only (SG).
+    slug: "qwen/qwen3.8-2.4t-a95b",
+    label: "Qwen 3.8 2.4T",
+    search: { engine: "exa", max_results: 8 },
+    // Fireworks hosts the default; Venice and Featherless (US datacenters) host qwen4-35b-a3b, selectable in the settings.
+    provider: { only: ["fireworks", "venice", "featherless"], order: ["fireworks", "venice", "featherless"] },
   },
   muse: {
     slug: "meta/muse-wonder",
@@ -115,15 +133,18 @@ export interface CallOpts {
   geminiKey?: string;
   geminiDirectModel?: string;
   openaiKey?: string;
+  /** Model id on the provider's own API (user override), for grok / gemini / openai direct routes. */
+  directId?: string;
 }
 
 export async function callModel(key: ModelKey, opts: CallOpts): Promise<ModelResult> {
   let direct: ModelResult | undefined;
-  if (key === "grok" && opts.xaiKey) direct = await callXai(MODELS.grok, opts);
+  const over = opts.directId ? { directId: opts.directId } : {};
+  if (key === "grok" && opts.xaiKey) direct = await callXai({ ...MODELS.grok, ...over }, opts);
   else if (key === "gemini" && opts.geminiKey) {
-    const directId = opts.geminiDirectModel || MODELS.gemini.directId;
+    const directId = opts.directId || opts.geminiDirectModel || MODELS.gemini.directId;
     direct = await callGemini({ ...MODELS.gemini, ...(directId ? { directId } : {}) }, opts);
-  } else if (key === "openai" && opts.openaiKey) direct = await callOpenAI(MODELS.openai, opts);
+  } else if (key === "openai" && opts.openaiKey) direct = await callOpenAI({ ...MODELS.openai, ...over }, opts);
   if (!direct) return callOpenRouter(key, opts);
   // Fast direct failure (bad key, quota, unknown model): fall back to OpenRouter rather than lose the pass.
   // Not after a timeout or a long call: the workflow step would run out of time.

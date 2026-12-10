@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "second-opinion",
   "display_name": "Second opinion",
-  "version": "2.9.2",
-  "description": "Grok, Gemini et GPT contestent les réponses de Claude, avec leurs propres recherches web.",
-  "long_description": "Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), lancez **/challenge** depuis le menu **+** de la conversation. Grok, Gemini et GPT répondent à la question sans voir la réponse de Claude, puis la critiquent, chacun avec sa propre recherche web. Claude liste ensuite les désaccords.\n\nSeule la clé **OpenRouter** est obligatoire. Les clés xAI, Google et OpenAI sont facultatives : elles prouvent quelles recherches ont été faites (X, Google, pages lues).\n\nCoût : environ 1,70 $ par /challenge, facturé sur vos clés. Durée : 1 à 3 minutes. La question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic.",
+  "version": "2.9.5",
+  "description": "GPT (et en option Grok, Gemini, Kimi, DeepSeek, Qwen) contestent les réponses de Claude, avec leurs propres recherches web.",
+  "long_description": "Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), lancez **/challenge** depuis le menu **+** de la conversation. Par défaut, GPT critique la réponse de Claude avec sa propre recherche web, et un Claude vierge (sans contexte) répond à la même question. Vous pouvez ajouter Grok, Gemini, Kimi, DeepSeek et Qwen dans les réglages ; les modèles chinois passent par des hébergeurs en Europe ou aux États-Unis, jamais en Chine. Claude liste ensuite les désaccords.\n\nSeule la clé **OpenRouter** est obligatoire. Les clés xAI, Google et OpenAI sont facultatives : elles prouvent quelles recherches ont été faites (X, Google, pages lues).\n\nCoût : environ 1,70 $ par /challenge, facturé sur vos clés. Durée : 1 à 3 minutes. La question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic.",
   "author": {
     "name": "Arthur Cassarin",
     "url": "https://www.linkedin.com/in/arthur-cassarin-grand/"
@@ -36,7 +36,21 @@
         "OPENROUTER_API_KEY": "${user_config.openrouter_api_key}",
         "XAI_API_KEY": "${user_config.xai_api_key}",
         "GEMINI_API_KEY": "${user_config.gemini_api_key}",
-        "OPENAI_API_KEY": "${user_config.openai_api_key}"
+        "OPENAI_API_KEY": "${user_config.openai_api_key}",
+        "ENABLE_GROK": "${user_config.enable_grok}",
+        "ENABLE_GEMINI": "${user_config.enable_gemini}",
+        "ENABLE_GPT": "${user_config.enable_gpt}",
+        "ENABLE_CLAUDE_BASELINE": "${user_config.enable_claude_baseline}",
+        "ENABLE_KIMI": "${user_config.enable_kimi}",
+        "ENABLE_DEEPSEEK": "${user_config.enable_deepseek}",
+        "ENABLE_QWEN": "${user_config.enable_qwen}",
+        "MODEL_GPT": "${user_config.model_gpt}",
+        "MODEL_CLAUDE": "${user_config.model_claude}",
+        "MODEL_GROK": "${user_config.model_grok}",
+        "MODEL_GEMINI": "${user_config.model_gemini}",
+        "MODEL_KIMI": "${user_config.model_kimi}",
+        "MODEL_DEEPSEEK": "${user_config.model_deepseek}",
+        "MODEL_QWEN": "${user_config.model_qwen}"
       }
     }
   },
@@ -74,23 +88,121 @@
     },
     "xai_api_key": {
       "type": "string",
-      "title": "Clé xAI (facultative)",
-      "description": "console.x.ai. Grok appelé en direct : preuve des recherches web et X. Laissez vide pour passer par OpenRouter.",
+      "title": "Clé xAI (facultative, recommandée avec Grok)",
+      "description": "console.x.ai. Avec cette clé, Grok lance plus souvent de vraies recherches sur X et sur le web, et vous voyez lesquelles. Sans elle, Grok passe par OpenRouter et ses recherches ne sont pas prouvées.",
       "sensitive": true,
       "required": false
     },
     "gemini_api_key": {
       "type": "string",
-      "title": "Clé Google AI Studio (facultative)",
-      "description": "aistudio.google.com/apikey, sur un projet avec facturation activée. Gemini en direct : liste des requêtes Google. Laissez vide pour passer par OpenRouter.",
+      "title": "Clé Google AI Studio (facultative, recommandée avec Gemini)",
+      "description": "aistudio.google.com/apikey, sur un projet avec facturation activée. Avec cette clé, Gemini cherche sur Google et vous voyez ses requêtes et ses sources. Sans elle, Gemini passe par OpenRouter et ses sources ne remontent pas.",
       "sensitive": true,
       "required": false
     },
     "openai_api_key": {
       "type": "string",
       "title": "Clé OpenAI (facultative)",
-      "description": "platform.openai.com/api-keys. GPT en direct : liste des requêtes et des pages lues. Laissez vide pour passer par OpenRouter.",
+      "description": "platform.openai.com/api-keys. Avec cette clé, vous voyez les recherches et les pages lues par GPT. Sans elle, GPT passe par OpenRouter et ses recherches ne sont pas prouvées.",
       "sensitive": true,
+      "required": false
+    },
+    "enable_gpt": {
+      "type": "boolean",
+      "title": "GPT (OpenAI)",
+      "description": "GPT (recherche web OpenAI), en critique. Décochez si vos briefs ne doivent pas partir chez OpenAI. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "default": true,
+      "required": false
+    },
+    "enable_claude_baseline": {
+      "type": "boolean",
+      "title": "Référence Claude vierge (recommandé)",
+      "description": "Claude sans contexte ni recherche : montre ce que les autres modèles apportent de vraiment neuf. Recommandé. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "default": true,
+      "required": false
+    },
+    "enable_grok": {
+      "type": "boolean",
+      "title": "Ajouter Grok (facultatif)",
+      "description": "Grok (recherche web et X), à l'aveugle et en critique. Environ 0,60 $ de plus. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "default": false,
+      "required": false
+    },
+    "enable_gemini": {
+      "type": "boolean",
+      "title": "Ajouter Gemini (facultatif)",
+      "description": "Gemini (recherche Google), à l'aveugle et en critique. Environ 0,20 $ de plus. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "default": false,
+      "required": false
+    },
+    "enable_kimi": {
+      "type": "boolean",
+      "title": "Ajouter Kimi K3.1 Pro (facultatif)",
+      "description": "Critique par Kimi (Moonshot). Hébergé aux Pays-Bas (Nebius) ou aux États-Unis, jamais en Chine. Environ 0,10 $ de plus.",
+      "default": false,
+      "required": false
+    },
+    "enable_deepseek": {
+      "type": "boolean",
+      "title": "Ajouter DeepSeek V4 Pro (facultatif)",
+      "description": "Critique par DeepSeek. Hébergé aux Pays-Bas (Nebius), sinon aux États-Unis, jamais en Chine. Environ 0,05 $ de plus.",
+      "default": false,
+      "required": false
+    },
+    "enable_qwen": {
+      "type": "boolean",
+      "title": "Ajouter Qwen 3.8 (facultatif)",
+      "description": "Critique par Qwen (Alibaba). Hébergé aux États-Unis (Fireworks), jamais en Chine. Environ 0,06 $ de plus.",
+      "default": false,
+      "required": false
+    },
+    "model_gpt": {
+      "type": "string",
+      "title": "Modèle GPT (avancé)",
+      "description": "Laissez vide pour le modèle par défaut (openai/gpt-6.2-astra). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
+      "default": "",
+      "required": false
+    },
+    "model_claude": {
+      "type": "string",
+      "title": "Modèle de la référence Claude (avancé)",
+      "description": "Laissez vide pour le modèle par défaut (anthropic/claude-opus-5.5). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
+      "default": "",
+      "required": false
+    },
+    "model_grok": {
+      "type": "string",
+      "title": "Modèle Grok (avancé)",
+      "description": "Laissez vide pour le modèle par défaut (x-ai/grok-4.7). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
+      "default": "",
+      "required": false
+    },
+    "model_gemini": {
+      "type": "string",
+      "title": "Modèle Gemini (avancé)",
+      "description": "Laissez vide pour le modèle par défaut (google/gemini-4-argon via OpenRouter, gemini-4-carbon avec une clé Google). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
+      "default": "",
+      "required": false
+    },
+    "model_kimi": {
+      "type": "string",
+      "title": "Modèle Kimi (avancé)",
+      "description": "Laissez vide pour le modèle par défaut (moonshotai/kimi-k3.1-pro). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
+      "default": "",
+      "required": false
+    },
+    "model_deepseek": {
+      "type": "string",
+      "title": "Modèle DeepSeek (avancé)",
+      "description": "Laissez vide pour le modèle par défaut (deepseek/deepseek-v4-pro-0813 ; deepseek/deepseek-v4.1-flash-1017, moins cher et hébergé en France, aussi possible). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
+      "default": "",
+      "required": false
+    },
+    "model_qwen": {
+      "type": "string",
+      "title": "Modèle Qwen (avancé)",
+      "description": "Laissez vide pour le modèle par défaut (qwen/qwen3.8-2.4t-a95b ; qwen/qwen4-35b-a3b, plus petit, aussi possible). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
+      "default": "",
       "required": false
     }
   },

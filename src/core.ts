@@ -6,7 +6,7 @@ import { z } from "zod";
 import { callModel, DEFAULT_MODELS, MODELS, type ModelKey, type ModelResult } from "./models";
 import { buildPrompt, type Mode } from "./prompts";
 
-export const VERSION = "2.9.2";
+export const VERSION = "2.9.5";
 
 /** One model call: a model, a pass, a prompt. */
 export interface Task {
@@ -43,8 +43,14 @@ export interface Settings {
   openaiKey?: string;
   geminiSlug?: string;
   geminiDirectModel?: string;
+  /** User-chosen model ids (extension settings / MODEL_* vars), e.g. { claude: "anthropic/claude-fable-5.2" }. */
+  models: Partial<Record<ModelKey, string>>;
+  /** Overrides that were rejected (bad format), shown in the output. */
+  badModels?: string[];
   timeoutMs: number;
   openaiDefault: OpenAIMode;
+  /** Models the user switched off (extension checkboxes / ENABLE_* vars). Always wins over tool arguments. */
+  disabled: ModelKey[];
 }
 
 export type JobState =
@@ -67,6 +73,17 @@ export const optKey = (v?: string) => {
   return t && !/^(none|no|off|skip|-)$/i.test(t) && !/^\$\{.*\}$/.test(t) ? t : undefined;
 };
 
+/** A checkbox left unchecked arrives as "false". Unset or unresolved placeholder = enabled. */
+export const isOff = (v?: string) => /^(false|0|no|off)$/i.test(v?.trim() ?? "");
+
+export const isOn = (v?: string) => /^(true|1|yes|on)$/i.test(v?.trim() ?? "");
+
+/** Optional challengers (open-weight models, EU/US hosts only), critique pass only, off by default. */
+export const EXTRAS: ModelKey[] = ["kimi", "deepseek", "qwen"];
+
+/** Every challenger; the Claude baseline alone is not a challenge. */
+export const CHALLENGERS: ModelKey[] = ["grok", "gemini", "openai", ...EXTRAS];
+
 export type OpenAIMode = "off" | "critique" | "both";
 export const OPENAI_MODES = ["off", "critique", "both"] as const;
 export const parseOpenAIMode = (v?: string): OpenAIMode => ((OPENAI_MODES as readonly string[]).includes(v ?? "") ? (v as OpenAIMode) : "critique");
@@ -80,11 +97,38 @@ export function settingsFrom(env: {
   GEMINI_DIRECT_MODEL?: string;
   MODEL_TIMEOUT_MS?: string;
   CHALLENGE_OPENAI?: string;
+  ENABLE_GROK?: string;
+  ENABLE_GEMINI?: string;
+  ENABLE_GPT?: string;
+  ENABLE_CLAUDE_BASELINE?: string;
+  ENABLE_KIMI?: string;
+  ENABLE_DEEPSEEK?: string;
+  ENABLE_QWEN?: string;
+  MODEL_GPT?: string;
+  MODEL_CLAUDE?: string;
+  MODEL_GROK?: string;
+  MODEL_GEMINI?: string;
+  MODEL_KIMI?: string;
+  MODEL_DEEPSEEK?: string;
+  MODEL_QWEN?: string;
 }): Settings {
   const s: Settings = {
     openrouterKey: optKey(env.OPENROUTER_API_KEY) ?? "",
     timeoutMs: Number(env.MODEL_TIMEOUT_MS) || 240_000,
+    models: {},
     openaiDefault: parseOpenAIMode(env.CHALLENGE_OPENAI),
+    disabled: (
+      [
+        ["grok", env.ENABLE_GROK],
+        ["gemini", env.ENABLE_GEMINI],
+        ["openai", env.ENABLE_GPT],
+        ["claude", env.ENABLE_CLAUDE_BASELINE],
+      ] as Array<[ModelKey, string | undefined]>
+    )
+      .filter(([, v]) => isOff(v))
+      .map(([k]) => k)
+      // Extra challengers are opt-in: off unless their box is checked ("true").
+      .concat(EXTRAS.filter((k) => !isOn({ kimi: env.ENABLE_KIMI, deepseek: env.ENABLE_DEEPSEEK, qwen: env.ENABLE_QWEN }[k as "kimi"]))),
   };
   const xai = optKey(env.XAI_API_KEY);
   const gem = optKey(env.GEMINI_API_KEY);
@@ -96,14 +140,54 @@ export function settingsFrom(env: {
   if (oai) s.openaiKey = oai;
   if (slug) s.geminiSlug = slug;
   if (direct) s.geminiDirectModel = direct;
+  const raw: Array<[ModelKey, string | undefined]> = [
+    ["openai", env.MODEL_GPT],
+    ["claude", env.MODEL_CLAUDE],
+    ["grok", env.MODEL_GROK],
+    ["gemini", env.MODEL_GEMINI],
+    ["kimi", env.MODEL_KIMI],
+    ["deepseek", env.MODEL_DEEPSEEK],
+    ["qwen", env.MODEL_QWEN],
+  ];
+  for (const [k, v] of raw) {
+    const id = optKey(v);
+    if (!id) continue;
+    if (MODEL_ID.test(id)) s.models[k] = id;
+    else (s.badModels ??= []).push(`${k}: "${id.slice(0, 60)}"`);
+  }
   return s;
 }
 
+/** A model id as typed in the settings: "gemini-4-carbon" or "google/gemini-4-carbon". */
+export const MODEL_ID = /^[a-z0-9][a-z0-9._:-]*(\/[a-z0-9][a-z0-9._:-]*)?$/i;
+
+/** OpenRouter vendor prefix per model, used when the user types a bare id. */
+const VENDOR: Record<ModelKey, string> = { grok: "x-ai", gemini: "google", openai: "openai", claude: "anthropic", kimi: "moonshotai", deepseek: "deepseek", qwen: "qwen", muse: "meta" };
+/** "claude-fable-5.2" → "anthropic/claude-fable-5.2" (OpenRouter slug); a slug is kept as is. */
+export const toSlug = (k: ModelKey, id: string) => (id.includes("/") ? id : `${VENDOR[k]}/${id}`);
+/** "google/gemini-4-carbon" → "gemini-4-carbon" (provider's own API id). */
+export const toDirectId = (id: string) => id.slice(id.indexOf("/") + 1);
+
 /** "grok via xai, gemini via openrouter, ..." */
 export const routes = (s: Settings) =>
-  `grok via ${s.xaiKey ? "xai" : "openrouter"}, gemini via ${s.geminiKey ? "google" : "openrouter"}, openai via ${s.openaiKey ? "openai" : "openrouter"}`;
+  `grok via ${s.xaiKey ? "xai" : "openrouter"}, gemini via ${s.geminiKey ? "google" : "openrouter"}, openai via ${s.openaiKey ? "openai" : "openrouter"}` +
+  (s.disabled.length ? `, disabled: ${s.disabled.join(", ")}` : "") +
+  (Object.keys(s.models).length ? `, models: ${Object.entries(s.models).map(([k, v]) => `${k}=${v}`).join(" ")}` : "");
 
 export async function runTask(s: Settings, t: Task): Promise<TaskResult> {
+  const custom = s.models[t.model];
+  if (!custom) return runOnce(s, t);
+  const r = await runOnce(s, t, custom);
+  // A wrong or retired model name fails fast: rerun with the built-in model rather than lose the pass.
+  if (r.ok || /^timeout/.test(r.error ?? "") || r.latencyMs > 30_000) return { ...r, taskLabel: t.label.replace(MODELS[t.model].label, custom) };
+  const fb = await runOnce(s, t);
+  return {
+    ...fb,
+    note: `Model "${custom}" chosen in the settings failed (${(r.error ?? "").slice(0, 160)}); this pass used the default model instead. Fix the model name in the extension settings.` + (fb.note ? ` ${fb.note}` : ""),
+  };
+}
+
+async function runOnce(s: Settings, t: Task, custom?: string): Promise<TaskResult> {
   const r = await callModel(t.model, {
     system: t.system,
     user: t.user,
@@ -114,7 +198,7 @@ export async function runTask(s: Settings, t: Task): Promise<TaskResult> {
     ...(s.geminiKey ? { geminiKey: s.geminiKey } : {}),
     ...(s.geminiDirectModel ? { geminiDirectModel: s.geminiDirectModel } : {}),
     ...(s.openaiKey ? { openaiKey: s.openaiKey } : {}),
-    ...(t.model === "gemini" && s.geminiSlug ? { slug: s.geminiSlug } : {}),
+    ...(custom ? { slug: toSlug(t.model, custom), directId: toDirectId(custom) } : t.model === "gemini" && s.geminiSlug ? { slug: s.geminiSlug } : {}),
   });
   return { ...r, task: t.id, taskLabel: t.label, mode: t.mode };
 }
@@ -122,7 +206,7 @@ export async function runTask(s: Settings, t: Task): Promise<TaskResult> {
 // --- Task building -------------------------------------------------------------
 
 /** grok, gemini and openai always search: their sources are the point. */
-export const mustSearch = (k: ModelKey) => k === "grok" || k === "gemini" || k === "openai";
+export const mustSearch = (k: ModelKey) => k === "grok" || k === "gemini" || k === "openai" || EXTRAS.includes(k);
 
 export function task(model: ModelKey, mode: Mode, brief: string, draft: string | undefined, role: string | undefined, search: boolean, id?: string, label?: string): Task {
   const s = mustSearch(model) || search;
@@ -131,16 +215,18 @@ export function task(model: ModelKey, mode: Mode, brief: string, draft: string |
 }
 
 /** The full /challenge protocol: blind + critique for each challenger, plus a blank-context Claude baseline. */
-export function challengeTasks(brief: string, draft: string, role: string | undefined, openai: OpenAIMode): Task[] {
-  return [
+export function challengeTasks(brief: string, draft: string, role: string | undefined, openai: OpenAIMode, disabled: readonly ModelKey[] = []): Task[] {
+  const all = [
     task("grok", "blind", brief, undefined, role, true),
     task("gemini", "blind", brief, undefined, role, true),
     ...(openai === "both" ? [task("openai", "blind", brief, undefined, role, true)] : []),
     task("grok", "critique", brief, draft, role, true),
     task("gemini", "critique", brief, draft, role, true),
     ...(openai !== "off" ? [task("openai", "critique", brief, draft, role, true)] : []),
+    ...EXTRAS.map((k) => task(k, "critique", brief, draft, role, true)),
     task("claude", "blind", brief, undefined, role, false, "claude-baseline", "Claude baseline (blank context, no search) — blind"),
   ];
+  return all.filter((t) => !disabled.includes(t.model));
 }
 
 // --- MCP tools ------------------------------------------------------------------
@@ -217,13 +303,28 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
   const draft = z.string().max(60_000).describe("Claude's answer, verbatim.");
   const role = z.string().max(500).optional().describe("Optional expert perspective, e.g. 'CFO of a mid-size SaaS'.");
 
+  const off = settings().disabled;
+  const offNote = off.length
+    ? ` Switched off by the user in the settings, never run: ${off.join(", ")} (tool arguments cannot re-enable them; say so if the user asks for one).`
+    : "";
+  const noModel = (what: string): ToolResult => ({
+    isError: true,
+    content: [{ type: "text", text: `${what} All of them are switched off in the settings (${off.join(", ")}). In Claude Desktop: Settings, Extensions, Second opinion, Configure.` }],
+  });
+  const withSkipped = (r: ToolResult, skipped: string[]): ToolResult =>
+    skipped.length && r.content[0] ? { ...r, content: [{ type: "text", text: `_Skipped, switched off in the settings: ${skipped.join(", ")}._\n\n${r.content[0].text}` }, ...r.content.slice(1)] } : r;
+
   async function startJob(params: JobParams, ctx: unknown): Promise<ToolResult> {
     if (!settings().openrouterKey) {
       return { isError: true, content: [{ type: "text", text: "The OpenRouter API key is missing. In Claude Desktop: Settings, Extensions, Second opinion, Configure. On Cloudflare: set the OPENROUTER_API_KEY secret." }] };
     }
     const jobId = `so-${crypto.randomUUID()}`;
     await runner.start(jobId, params);
-    return awaitJob(runner, jobId, undefined, progress(ctx));
+    const r = await awaitJob(runner, jobId, undefined, progress(ctx));
+    const bad = settings().badModels;
+    return bad?.length && r.content[0]
+      ? { ...r, content: [{ type: "text", text: `> ⚠️ Model names ignored (invalid format), default models used: ${bad.join(", ")}. Fix them in the extension settings.\n\n${r.content[0].text}` }, ...r.content.slice(1)] }
+      : r;
   }
 
   server.registerTool(
@@ -232,8 +333,9 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
       description:
         "Run the full challenge protocol in one background job: Grok (web + X search) and Gemini (Google search), each in blind mode " +
         "(answer the brief without seeing Claude's answer) and critique mode (attack the draft), GPT (web search) in critique mode, " +
-        "plus a blank-context Claude baseline (blind, no search). 6 calls by default. " +
-        "Waits up to 45 s, then returns a job_id: call get_second_opinion(job_id) until complete (2–4 min).",
+        "plus a blank-context Claude baseline (blind, no search). 6 calls by default. Optional extra critics if the user checked them: Kimi, DeepSeek, Qwen. " +
+        "Waits up to 45 s, then returns a job_id: call get_second_opinion(job_id) until complete (2–4 min)." +
+        offNote,
       inputSchema: z.object({
         brief,
         draft,
@@ -241,8 +343,13 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
         openai: z.enum(OPENAI_MODES).optional().describe("GPT passes. Leave unset (default: critique, GPT is part of the standard protocol). Set off ONLY if the user explicitly asked to exclude GPT/OpenAI; both only if the user asked for a GPT blind pass too."),
       }),
     },
-    async (a, ctx) =>
-      startJob({ brief: a.brief, draft: a.draft, ...(a.role ? { role: a.role } : {}), tasks: challengeTasks(a.brief, a.draft, a.role, a.openai ?? settings().openaiDefault) }, ctx),
+    async (a, ctx) => {
+      const { disabled, openaiDefault } = settings();
+      if (CHALLENGERS.every((k) => disabled.includes(k))) return noModel("No challenger left (Grok, Gemini, GPT).");
+      const tasks = challengeTasks(a.brief, a.draft, a.role, a.openai ?? openaiDefault, disabled);
+      const r = await startJob({ brief: a.brief, draft: a.draft, ...(a.role ? { role: a.role } : {}), tasks }, ctx);
+      return withSkipped(r, disabled);
+    },
   );
 
   server.registerTool(
@@ -250,14 +357,15 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
     {
       description:
         "Ad-hoc single pass (prefer `challenge` for the full protocol). mode=blind: models answer the brief without seeing Claude's answer. " +
-        "mode=critique: models attack `draft`. Models: grok, gemini, openai (always search), claude, kimi, muse. " +
-        "Waits up to 45 s, then returns a job_id for get_second_opinion.",
+        "mode=critique: models attack `draft`. Models: grok, gemini, openai, kimi, deepseek, qwen (always search), claude, muse. " +
+        "Waits up to 45 s, then returns a job_id for get_second_opinion." +
+        offNote,
       inputSchema: z.object({
         brief,
         mode: z.enum(["blind", "critique"]),
         draft: draft.optional().describe("Claude's answer, verbatim. Required for critique."),
         models: z.array(z.enum(MODEL_KEYS)).min(1).max(5).optional().describe(`Default: ${DEFAULT_MODELS.join(", ")}`),
-        search: z.boolean().optional().describe("Web search for claude/kimi/muse (default true). Ignored for grok, gemini and openai: they always search."),
+        search: z.boolean().optional().describe("Web search for claude/muse (default true). Ignored for the other models: they always search."),
         role,
       }),
     },
@@ -265,9 +373,13 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
       if (a.mode === "critique" && !a.draft?.trim()) {
         return { isError: true, content: [{ type: "text", text: "critique mode requires `draft`." }] };
       }
-      const keys = [...new Set(a.models ?? DEFAULT_MODELS)];
+      const { disabled } = settings();
+      const asked = [...new Set(a.models ?? DEFAULT_MODELS)];
+      const keys = asked.filter((k) => !disabled.includes(k));
+      if (!keys.length) return noModel(`No requested model left (${asked.join(", ")}).`);
       const tasks = keys.map((k) => task(k, a.mode, a.brief, a.mode === "critique" ? a.draft : undefined, a.role, a.search ?? true));
-      return startJob({ brief: a.brief, ...(a.draft ? { draft: a.draft } : {}), ...(a.role ? { role: a.role } : {}), tasks }, ctx);
+      const r = await startJob({ brief: a.brief, ...(a.draft ? { draft: a.draft } : {}), ...(a.role ? { role: a.role } : {}), tasks }, ctx);
+      return withSkipped(r, asked.filter((k) => disabled.includes(k)));
     },
   );
 

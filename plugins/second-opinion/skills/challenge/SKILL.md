@@ -35,6 +35,7 @@ The server runs the whole protocol itself (Grok and Gemini in blind and critique
 It returns a `job_id` after ~45 s: call `get_second_opinion(job_id)` repeatedly until status is complete (usually 2–4 min). Never call `challenge` again for the same request: it would bill the models twice.
 If the complete output is too long for your client (it is often 30–60k characters), fetch it pass by pass with `get_second_opinion(job_id, task)` for task in grok-blind, gemini-blind, grok-critique, gemini-critique, openai-critique, claude-baseline. Read the `text` content, not only the metadata.
 If one model returns an ERROR, report it verbatim and continue with the others.
+If the tool reports a model as switched off in the settings, write "off (settings)" in its column and never try to re-enable it through tool arguments.
 
 ## 4. Output, in this order
 

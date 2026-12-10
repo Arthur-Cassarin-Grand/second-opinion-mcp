@@ -27,6 +27,18 @@ Aucun serveur à déployer : le MCP tourne sur votre ordinateur, dans Claude Des
 3. Collez votre clé [OpenRouter](https://openrouter.ai/keys) (la seule obligatoire), puis activez l'extension. Les clés xAI, Google et OpenAI sont facultatives (voir le tableau ci-dessous).
 4. Dans une conversation, après une réponse de Claude : menu **+**, puis **challenge**.
 
+Dans les réglages de l'extension, une case par modèle :
+
+| modèle | par défaut | passes | hébergement |
+|---|---|---|---|
+| GPT | coché | critique | OpenAI (direct ou via OpenRouter) |
+| Référence Claude vierge (**recommandé**) | coché | à l'aveugle, sans recherche | Anthropic via OpenRouter |
+| Grok | décoché | aveugle + critique | xAI |
+| Gemini | décoché | aveugle + critique | Google |
+| Kimi K3.1 Pro, DeepSeek V4 Pro, Qwen 3.8 | décochés | critique | Nebius (Pays-Bas) ou États-Unis, jamais en Chine |
+
+Une case décochée l'emporte toujours sur ce que Claude demande. Sur Cloudflare, les mêmes réglages passent par les variables `ENABLE_GPT`, `ENABLE_CLAUDE_BASELINE`, `ENABLE_GROK`, `ENABLE_GEMINI` (actives si absentes) et `ENABLE_KIMI`, `ENABLE_DEEPSEEK`, `ENABLE_QWEN` (inactives si absentes).
+
 Les clés sont gardées masquées par Claude Desktop. Les résultats des jobs sont gardés 1 jour dans un fichier temporaire privé de votre ordinateur, pour ne pas payer deux fois si l'extension redémarre.
 
 Pour construire l'extension vous-même : `npm install && npm run pack:desktop`.
@@ -39,11 +51,11 @@ Pour construire l'extension vous-même : `npm install && npm run pack:desktop`.
 |---|---|---|
 | `MCP_TOKEN` | oui | protège votre serveur. Générez-la avec `openssl rand -hex 32` et gardez-la |
 | `OPENROUTER_API_KEY` | oui | [OpenRouter](https://openrouter.ai/keys) : suffit à faire tourner les 6 passes |
-| `XAI_API_KEY` | non | Grok en direct : preuve des recherches web et X |
-| `GEMINI_API_KEY` | non | Gemini en direct : liste des requêtes Google |
+| `XAI_API_KEY` | non, recommandée avec Grok | Grok lance plus souvent de vraies recherches sur X et le web, et vous voyez lesquelles |
+| `GEMINI_API_KEY` | non, recommandée avec Gemini | Gemini cherche sur Google, avec ses requêtes et ses sources visibles |
 | `OPENAI_API_KEY` | non | GPT en direct : liste des requêtes et des pages consultées |
 
-Avec OpenRouter seul, tout fonctionne, mais les recherches X et Google ne sont pas prouvées. Pour une clé optionnelle que vous n'avez pas, tapez `none`.
+Avec OpenRouter seul, tout fonctionne, mais les recherches X et Google ne sont pas prouvées, et Gemini ne renvoie pas ses sources. Pour une clé optionnelle que vous n'avez pas, tapez `none`.
 
 ### 2. Déployer le serveur
 
