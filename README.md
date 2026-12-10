@@ -51,11 +51,11 @@ Pour construire l'extension vous-même : `npm install && npm run pack:desktop`.
 |---|---|---|
 | `MCP_TOKEN` | oui | protège votre serveur. Générez-la avec `openssl rand -hex 32` et gardez-la |
 | `OPENROUTER_API_KEY` | oui | [OpenRouter](https://openrouter.ai/keys) : suffit à faire tourner les 6 passes |
-| `XAI_API_KEY` | non | Grok en direct : preuve des recherches web et X |
-| `GEMINI_API_KEY` | non | Gemini en direct : liste des requêtes Google |
+| `XAI_API_KEY` | non, recommandée avec Grok | Grok lance plus souvent de vraies recherches sur X et le web, et vous voyez lesquelles |
+| `GEMINI_API_KEY` | non, recommandée avec Gemini | Gemini cherche sur Google, avec ses requêtes et ses sources visibles |
 | `OPENAI_API_KEY` | non | GPT en direct : liste des requêtes et des pages consultées |
 
-Avec OpenRouter seul, tout fonctionne, mais les recherches X et Google ne sont pas prouvées. Pour une clé optionnelle que vous n'avez pas, tapez `none`.
+Avec OpenRouter seul, tout fonctionne, mais les recherches X et Google ne sont pas prouvées, et Gemini ne renvoie pas ses sources. Pour une clé optionnelle que vous n'avez pas, tapez `none`.
 
 ### 2. Déployer le serveur
 

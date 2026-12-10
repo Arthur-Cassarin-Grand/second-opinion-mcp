@@ -130,15 +130,18 @@ export interface CallOpts {
   geminiKey?: string;
   geminiDirectModel?: string;
   openaiKey?: string;
+  /** Model id on the provider's own API (user override), for grok / gemini / openai direct routes. */
+  directId?: string;
 }
 
 export async function callModel(key: ModelKey, opts: CallOpts): Promise<ModelResult> {
   let direct: ModelResult | undefined;
-  if (key === "grok" && opts.xaiKey) direct = await callXai(MODELS.grok, opts);
+  const over = opts.directId ? { directId: opts.directId } : {};
+  if (key === "grok" && opts.xaiKey) direct = await callXai({ ...MODELS.grok, ...over }, opts);
   else if (key === "gemini" && opts.geminiKey) {
-    const directId = opts.geminiDirectModel || MODELS.gemini.directId;
+    const directId = opts.directId || opts.geminiDirectModel || MODELS.gemini.directId;
     direct = await callGemini({ ...MODELS.gemini, ...(directId ? { directId } : {}) }, opts);
-  } else if (key === "openai" && opts.openaiKey) direct = await callOpenAI(MODELS.openai, opts);
+  } else if (key === "openai" && opts.openaiKey) direct = await callOpenAI({ ...MODELS.openai, ...over }, opts);
   if (!direct) return callOpenRouter(key, opts);
   // Fast direct failure (bad key, quota, unknown model): fall back to OpenRouter rather than lose the pass.
   // Not after a timeout or a long call: the workflow step would run out of time.

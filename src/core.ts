@@ -6,7 +6,7 @@ import { z } from "zod";
 import { callModel, DEFAULT_MODELS, MODELS, type ModelKey, type ModelResult } from "./models";
 import { buildPrompt, type Mode } from "./prompts";
 
-export const VERSION = "2.9.4";
+export const VERSION = "2.9.5";
 
 /** One model call: a model, a pass, a prompt. */
 export interface Task {
@@ -43,6 +43,10 @@ export interface Settings {
   openaiKey?: string;
   geminiSlug?: string;
   geminiDirectModel?: string;
+  /** User-chosen model ids (extension settings / MODEL_* vars), e.g. { claude: "anthropic/claude-fable-5.2" }. */
+  models: Partial<Record<ModelKey, string>>;
+  /** Overrides that were rejected (bad format), shown in the output. */
+  badModels?: string[];
   timeoutMs: number;
   openaiDefault: OpenAIMode;
   /** Models the user switched off (extension checkboxes / ENABLE_* vars). Always wins over tool arguments. */
@@ -100,10 +104,18 @@ export function settingsFrom(env: {
   ENABLE_KIMI?: string;
   ENABLE_DEEPSEEK?: string;
   ENABLE_QWEN?: string;
+  MODEL_GPT?: string;
+  MODEL_CLAUDE?: string;
+  MODEL_GROK?: string;
+  MODEL_GEMINI?: string;
+  MODEL_KIMI?: string;
+  MODEL_DEEPSEEK?: string;
+  MODEL_QWEN?: string;
 }): Settings {
   const s: Settings = {
     openrouterKey: optKey(env.OPENROUTER_API_KEY) ?? "",
     timeoutMs: Number(env.MODEL_TIMEOUT_MS) || 240_000,
+    models: {},
     openaiDefault: parseOpenAIMode(env.CHALLENGE_OPENAI),
     disabled: (
       [
@@ -128,15 +140,54 @@ export function settingsFrom(env: {
   if (oai) s.openaiKey = oai;
   if (slug) s.geminiSlug = slug;
   if (direct) s.geminiDirectModel = direct;
+  const raw: Array<[ModelKey, string | undefined]> = [
+    ["openai", env.MODEL_GPT],
+    ["claude", env.MODEL_CLAUDE],
+    ["grok", env.MODEL_GROK],
+    ["gemini", env.MODEL_GEMINI],
+    ["kimi", env.MODEL_KIMI],
+    ["deepseek", env.MODEL_DEEPSEEK],
+    ["qwen", env.MODEL_QWEN],
+  ];
+  for (const [k, v] of raw) {
+    const id = optKey(v);
+    if (!id) continue;
+    if (MODEL_ID.test(id)) s.models[k] = id;
+    else (s.badModels ??= []).push(`${k}: "${id.slice(0, 60)}"`);
+  }
   return s;
 }
+
+/** A model id as typed in the settings: "gemini-4-carbon" or "google/gemini-4-carbon". */
+export const MODEL_ID = /^[a-z0-9][a-z0-9._:-]*(\/[a-z0-9][a-z0-9._:-]*)?$/i;
+
+/** OpenRouter vendor prefix per model, used when the user types a bare id. */
+const VENDOR: Record<ModelKey, string> = { grok: "x-ai", gemini: "google", openai: "openai", claude: "anthropic", kimi: "moonshotai", deepseek: "deepseek", qwen: "qwen", muse: "meta" };
+/** "claude-fable-5.2" → "anthropic/claude-fable-5.2" (OpenRouter slug); a slug is kept as is. */
+export const toSlug = (k: ModelKey, id: string) => (id.includes("/") ? id : `${VENDOR[k]}/${id}`);
+/** "google/gemini-4-carbon" → "gemini-4-carbon" (provider's own API id). */
+export const toDirectId = (id: string) => id.slice(id.indexOf("/") + 1);
 
 /** "grok via xai, gemini via openrouter, ..." */
 export const routes = (s: Settings) =>
   `grok via ${s.xaiKey ? "xai" : "openrouter"}, gemini via ${s.geminiKey ? "google" : "openrouter"}, openai via ${s.openaiKey ? "openai" : "openrouter"}` +
-  (s.disabled.length ? `, disabled: ${s.disabled.join(", ")}` : "");
+  (s.disabled.length ? `, disabled: ${s.disabled.join(", ")}` : "") +
+  (Object.keys(s.models).length ? `, models: ${Object.entries(s.models).map(([k, v]) => `${k}=${v}`).join(" ")}` : "");
 
 export async function runTask(s: Settings, t: Task): Promise<TaskResult> {
+  const custom = s.models[t.model];
+  if (!custom) return runOnce(s, t);
+  const r = await runOnce(s, t, custom);
+  // A wrong or retired model name fails fast: rerun with the built-in model rather than lose the pass.
+  if (r.ok || /^timeout/.test(r.error ?? "") || r.latencyMs > 30_000) return { ...r, taskLabel: t.label.replace(MODELS[t.model].label, custom) };
+  const fb = await runOnce(s, t);
+  return {
+    ...fb,
+    note: `Model "${custom}" chosen in the settings failed (${(r.error ?? "").slice(0, 160)}); this pass used the default model instead. Fix the model name in the extension settings.` + (fb.note ? ` ${fb.note}` : ""),
+  };
+}
+
+async function runOnce(s: Settings, t: Task, custom?: string): Promise<TaskResult> {
   const r = await callModel(t.model, {
     system: t.system,
     user: t.user,
@@ -147,7 +198,7 @@ export async function runTask(s: Settings, t: Task): Promise<TaskResult> {
     ...(s.geminiKey ? { geminiKey: s.geminiKey } : {}),
     ...(s.geminiDirectModel ? { geminiDirectModel: s.geminiDirectModel } : {}),
     ...(s.openaiKey ? { openaiKey: s.openaiKey } : {}),
-    ...(t.model === "gemini" && s.geminiSlug ? { slug: s.geminiSlug } : {}),
+    ...(custom ? { slug: toSlug(t.model, custom), directId: toDirectId(custom) } : t.model === "gemini" && s.geminiSlug ? { slug: s.geminiSlug } : {}),
   });
   return { ...r, task: t.id, taskLabel: t.label, mode: t.mode };
 }
@@ -269,7 +320,11 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
     }
     const jobId = `so-${crypto.randomUUID()}`;
     await runner.start(jobId, params);
-    return awaitJob(runner, jobId, undefined, progress(ctx));
+    const r = await awaitJob(runner, jobId, undefined, progress(ctx));
+    const bad = settings().badModels;
+    return bad?.length && r.content[0]
+      ? { ...r, content: [{ type: "text", text: `> ⚠️ Model names ignored (invalid format), default models used: ${bad.join(", ")}. Fix them in the extension settings.\n\n${r.content[0].text}` }, ...r.content.slice(1)] }
+      : r;
   }
 
   server.registerTool(

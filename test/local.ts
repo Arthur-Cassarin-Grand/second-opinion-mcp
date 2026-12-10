@@ -2,7 +2,7 @@
 import { mkdtempSync, readFileSync, statSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { awaitJob, challengeTasks, EXTRAS, isOff, optKey, routes, settingsFrom, type Settings } from "../src/core";
+import { awaitJob, challengeTasks, EXTRAS, isOff, optKey, runTask, task, toDirectId, toSlug, routes, settingsFrom, type Settings } from "../src/core";
 import { localRunner } from "../src/local";
 import { MODELS } from "../src/models";
 
@@ -48,10 +48,13 @@ check("all on: 6 default passes + 3 extra critiques", challengeTasks("A neutral 
 
 // --- runner, with a fake OpenRouter that answers after a delay ---
 let calls = 0;
+const asked: string[] = [];
 let delayMs = 50;
 globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
   calls++;
   const body = JSON.parse(String(init?.body ?? "{}")) as { model?: string };
+  asked.push(String(body.model));
+  if (String(body.model).includes("bad-model")) return new Response('{"error":{"message":"bad-model is not a valid model ID"}}', { status: 400 });
   await new Promise((r) => setTimeout(r, delayMs));
   if (!String(url).startsWith("https://openrouter.ai/")) return new Response("unexpected host", { status: 500 });
   return new Response(
@@ -96,6 +99,19 @@ check("slow job: returns job id to poll, not an error", !early.isError && (early
 check("slow job: progress ticks sent while waiting", ticks.length >= 1, ticks);
 const late = await awaitJob(runner, slowId, undefined, undefined, 5_000);
 check("slow job: completes on next poll", !late.isError && (late.content[0]?.text ?? "").includes("grok-blind"), late);
+
+// --- model chosen in the settings ---
+const custom = settingsFrom({ OPENROUTER_API_KEY: "k", MODEL_CLAUDE: " claude-fable-5.2 ", MODEL_GEMINI: "google/gemini-4-carbon", MODEL_GPT: "${user_config.model_gpt}", MODEL_QWEN: "rm -rf /; x" });
+check("model names: bare id and slug kept, empty placeholder ignored", custom.models.claude === "claude-fable-5.2" && custom.models.gemini === "google/gemini-4-carbon" && custom.models.openai === undefined, custom.models);
+check("model names: invalid format rejected and reported", custom.models.qwen === undefined && (custom.badModels ?? []).length === 1, custom.badModels);
+check("toSlug adds the vendor prefix, toDirectId strips it", toSlug("claude", "claude-fable-5.2") === "anthropic/claude-fable-5.2" && toSlug("gemini", "google/x") === "google/x" && toDirectId("google/gemini-4-carbon") === "gemini-4-carbon");
+delayMs = 0;
+asked.length = 0;
+const fable = await runTask({ ...custom, timeoutMs: 5_000 }, task("claude", "blind", "A neutral brief of at least twenty characters.", undefined, undefined, false, "claude-baseline", "Claude Opus 5.5 (blank context, API) — blind"));
+check("custom Claude model is the one called, and named in the output", asked.join(",") === "anthropic/claude-fable-5.2" && fable.ok && fable.taskLabel.includes("claude-fable-5.2") && !fable.note, { asked, label: fable.taskLabel });
+asked.length = 0;
+const bad = await runTask({ ...empty, models: { claude: "bad-model-9" }, timeoutMs: 5_000 }, task("claude", "blind", "A neutral brief of at least twenty characters.", undefined, undefined, false));
+check("refused model name: falls back to the default model, with a warning", asked.join(",") === "anthropic/bad-model-9,anthropic/claude-opus-5.5" && bad.ok && (bad.note ?? "").includes('Model "bad-model-9"'), { asked, note: bad.note });
 
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASS");
 process.exit(failures ? 1 : 0);
