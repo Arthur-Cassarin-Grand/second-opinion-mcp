@@ -25,7 +25,7 @@ Aucun serveur à déployer : le MCP tourne sur votre ordinateur, dans Claude Des
 
 1. Téléchargez [`second-opinion.mcpb`](https://github.com/Arthur-Cassarin-Grand/second-opinion-mcp/releases/latest/download/second-opinion.mcpb).
 2. Double-cliquez dessus : Claude Desktop propose de l'installer.
-3. Collez votre clé [OpenRouter](https://openrouter.ai/keys) (la seule obligatoire), puis activez l'extension. Les clés xAI, Google et OpenAI sont facultatives (voir le tableau ci-dessous).
+3. Collez votre clé [OpenRouter](https://openrouter.ai/keys) (la seule obligatoire), cochez les modèles voulus, puis **cliquez sur « Enregistrer » en bas des réglages** (facile à manquer) et activez l'extension. Les clés xAI, Google et OpenAI sont facultatives (voir le tableau ci-dessous).
 4. Dans une conversation, après une réponse de Claude : menu **+**, puis **challenge**.
 
 Dans les réglages de l'extension, une case par modèle :
