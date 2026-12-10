@@ -144,8 +144,8 @@
     },
     "enable_deepseek": {
       "type": "boolean",
-      "title": "Ajouter DeepSeek V4.1 Flash (facultatif)",
-      "description": "Critique par DeepSeek. Hébergé en France (Mistral) ou aux Pays-Bas (Nebius), sinon aux États-Unis, jamais en Chine. Environ 0,01 $ de plus.",
+      "title": "Ajouter DeepSeek V4 Pro (facultatif)",
+      "description": "Critique par DeepSeek. Hébergé aux Pays-Bas (Nebius), sinon aux États-Unis, jamais en Chine. Environ 0,05 $ de plus.",
       "default": false,
       "required": false
     },
@@ -194,7 +194,7 @@
     "model_deepseek": {
       "type": "string",
       "title": "Modèle DeepSeek (avancé)",
-      "description": "Laissez vide pour le modèle par défaut (deepseek/deepseek-v4.1-flash-1017 ; deepseek/deepseek-v4-pro-0813 aussi possible). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
+      "description": "Laissez vide pour le modèle par défaut (deepseek/deepseek-v4-pro-0813 ; deepseek/deepseek-v4.1-flash-1017, moins cher et hébergé en France, aussi possible). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
       "default": "",
       "required": false
     },
