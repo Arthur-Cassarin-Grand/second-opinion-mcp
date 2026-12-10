@@ -27,6 +27,8 @@ Aucun serveur à déployer : le MCP tourne sur votre ordinateur, dans Claude Des
 3. Collez votre clé [OpenRouter](https://openrouter.ai/keys) (la seule obligatoire), puis activez l'extension. Les clés xAI, Google et OpenAI sont facultatives (voir le tableau ci-dessous).
 4. Dans une conversation, après une réponse de Claude : menu **+**, puis **challenge**.
 
+Dans les réglages de l'extension, une case par modèle (Grok, Gemini, GPT, référence Claude) permet d'en désactiver un. Une case décochée l'emporte toujours sur ce que Claude demande.
+
 Les clés sont gardées masquées par Claude Desktop. Les résultats des jobs sont gardés 1 jour dans un fichier temporaire privé de votre ordinateur, pour ne pas payer deux fois si l'extension redémarre.
 
 Pour construire l'extension vous-même : `npm install && npm run pack:desktop`.

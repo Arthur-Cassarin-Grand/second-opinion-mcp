@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "second-opinion",
   "display_name": "Second opinion",
-  "version": "2.9.2",
+  "version": "2.9.3",
   "description": "Grok, Gemini et GPT contestent les réponses de Claude, avec leurs propres recherches web.",
   "long_description": "Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), lancez **/challenge** depuis le menu **+** de la conversation. Grok, Gemini et GPT répondent à la question sans voir la réponse de Claude, puis la critiquent, chacun avec sa propre recherche web. Claude liste ensuite les désaccords.\n\nSeule la clé **OpenRouter** est obligatoire. Les clés xAI, Google et OpenAI sont facultatives : elles prouvent quelles recherches ont été faites (X, Google, pages lues).\n\nCoût : environ 1,70 $ par /challenge, facturé sur vos clés. Durée : 1 à 3 minutes. La question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic.",
   "author": {
@@ -36,7 +36,11 @@
         "OPENROUTER_API_KEY": "${user_config.openrouter_api_key}",
         "XAI_API_KEY": "${user_config.xai_api_key}",
         "GEMINI_API_KEY": "${user_config.gemini_api_key}",
-        "OPENAI_API_KEY": "${user_config.openai_api_key}"
+        "OPENAI_API_KEY": "${user_config.openai_api_key}",
+        "ENABLE_GROK": "${user_config.enable_grok}",
+        "ENABLE_GEMINI": "${user_config.enable_gemini}",
+        "ENABLE_GPT": "${user_config.enable_gpt}",
+        "ENABLE_CLAUDE_BASELINE": "${user_config.enable_claude_baseline}"
       }
     }
   },
@@ -91,6 +95,34 @@
       "title": "Clé OpenAI (facultative)",
       "description": "platform.openai.com/api-keys. GPT en direct : liste des requêtes et des pages lues. Laissez vide pour passer par OpenRouter.",
       "sensitive": true,
+      "required": false
+    },
+    "enable_grok": {
+      "type": "boolean",
+      "title": "Activer Grok",
+      "description": "Grok (recherche web et X), à l'aveugle et en critique. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "default": true,
+      "required": false
+    },
+    "enable_gemini": {
+      "type": "boolean",
+      "title": "Activer Gemini",
+      "description": "Gemini (recherche Google), à l'aveugle et en critique. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "default": true,
+      "required": false
+    },
+    "enable_gpt": {
+      "type": "boolean",
+      "title": "Activer GPT",
+      "description": "GPT (recherche web OpenAI), en critique. Décochez si vos briefs ne doivent pas partir chez OpenAI. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "default": true,
+      "required": false
+    },
+    "enable_claude_baseline": {
+      "type": "boolean",
+      "title": "Activer la référence Claude",
+      "description": "Claude sans contexte ni recherche, pour vérifier ce que les autres modèles apportent de neuf. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "default": true,
       "required": false
     }
   },

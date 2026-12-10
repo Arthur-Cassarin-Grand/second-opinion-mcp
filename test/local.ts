@@ -2,7 +2,7 @@
 import { mkdtempSync, readFileSync, statSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { awaitJob, challengeTasks, optKey, routes, settingsFrom, type Settings } from "../src/core";
+import { awaitJob, challengeTasks, isOff, optKey, routes, settingsFrom, type Settings } from "../src/core";
 import { localRunner } from "../src/local";
 
 let failures = 0;
@@ -21,6 +21,17 @@ check("defaults: 240 s timeout, GPT critique", empty.timeoutMs === 240_000 && em
 const full = settingsFrom({ OPENROUTER_API_KEY: "sk-or-1", XAI_API_KEY: "xai-1", GEMINI_API_KEY: "g-1", OPENAI_API_KEY: "sk-1" });
 check("all keys: direct routes", routes(full) === "grok via xai, gemini via google, openai via openai", routes(full));
 check("missing OpenRouter key is empty", settingsFrom({ OPENROUTER_API_KEY: "${user_config.openrouter_api_key}" }).openrouterKey === "");
+
+// --- model checkboxes ---
+check("isOff: unchecked box is off", isOff("false") && isOff(" 0 ") && isOff("no"));
+check("isOff: checked, unset or placeholder stays on", !isOff("true") && !isOff(undefined) && !isOff("") && !isOff("${user_config.enable_gpt}"));
+check("all boxes checked by default: nothing disabled", empty.disabled.length === 0, empty.disabled);
+const noGpt = settingsFrom({ OPENROUTER_API_KEY: "k", ENABLE_GPT: "false", ENABLE_CLAUDE_BASELINE: "false", ENABLE_GROK: "true" });
+check("unchecked GPT and baseline are disabled", noGpt.disabled.join(",") === "openai,claude", noGpt.disabled);
+check("routes line shows disabled models", routes(noGpt).endsWith("disabled: openai, claude"), routes(noGpt));
+const both = challengeTasks("A neutral brief of at least twenty characters.", "d", undefined, "both", noGpt.disabled).map((t) => t.id);
+check("unchecked GPT wins over openai=both: no GPT pass, no baseline", both.join(",") === "grok-blind,gemini-blind,grok-critique,gemini-critique", both);
+check("nothing disabled: full protocol (6 passes)", challengeTasks("A neutral brief of at least twenty characters.", "d", undefined, "critique", []).length === 6);
 
 // --- runner, with a fake OpenRouter that answers after a delay ---
 let calls = 0;

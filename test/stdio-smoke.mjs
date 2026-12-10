@@ -20,7 +20,7 @@ let failures = 0;
 const check = (n, c, x) => { console.log(`${c ? "PASS" : "FAIL"} ${n}${c ? "" : " " + JSON.stringify(x).slice(0, 500)}`); if (!c) failures++; };
 
 const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } });
-check("initialize: server name and version", init.result?.serverInfo?.name === "second-opinion" && init.result?.serverInfo?.version === "2.9.2", init);
+check("initialize: server name and version", init.result?.serverInfo?.name === "second-opinion" && init.result?.serverInfo?.version === "2.9.3", init);
 p.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
 const tools = await rpc("tools/list", {});
 const names = (tools.result?.tools ?? []).map((t) => t.name).sort();
@@ -39,5 +39,28 @@ const bad = await rpc("tools/call", { name: "get_second_opinion", arguments: { j
 check("unknown job: error", bad.result?.isError === true || !!bad.error, bad);
 check("startup line on stderr, routes all openrouter", err.includes("grok via openrouter, gemini via openrouter, openai via openrouter"), err);
 p.kill();
+
+// Second server: GPT unchecked, then everything unchecked. No model is called (requests are refused before any job).
+async function server(extra) {
+  const q = spawn(process.execPath, ["desktop/server/index.js"], { env: { ...process.env, OPENROUTER_API_KEY: "sk-or-test", ...extra }, stdio: ["pipe", "pipe", "pipe"] });
+  let b = ""; const w = new Map(); let n = 0;
+  q.stdout.on("data", (d) => { b += d; let i; while ((i = b.indexOf("\n")) >= 0) { const m = JSON.parse(b.slice(0, i)); b = b.slice(i + 1); w.get(m.id)?.(m); } });
+  const call = (method, params) => new Promise((res) => { const i = ++n; w.set(i, res); q.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: i, method, params }) + "\n"); });
+  await call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } });
+  q.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+  return { call, kill: () => q.kill() };
+}
+const g = await server({ ENABLE_GPT: "false" });
+const gt = await g.call("tools/list", {});
+const gd = (gt.result?.tools ?? []).find((t) => t.name === "challenge")?.description ?? "";
+check("GPT unchecked: challenge description tells Claude it is off", gd.includes("never run: openai"), gd.slice(-200));
+const only = await g.call("tools/call", { name: "second_opinion", arguments: { brief: "A neutral brief long enough to pass.", mode: "blind", models: ["openai"] } });
+check("GPT unchecked: asking for GPT alone is refused, no job", only.result?.isError === true && only.result.content[0].text.includes("switched off"), only);
+g.kill();
+const z = await server({ ENABLE_GPT: "false", ENABLE_GROK: "false", ENABLE_GEMINI: "false" });
+const none = await z.call("tools/call", { name: "challenge", arguments: { brief: "A neutral brief long enough to pass.", draft: "d", openai: "both" } });
+check("all challengers unchecked: challenge refused even with openai=both", none.result?.isError === true && none.result.content[0].text.includes("No challenger left"), none);
+z.kill();
+
 console.log(failures ? `${failures} FAILED` : "ALL PASS");
 process.exit(failures ? 1 : 0);

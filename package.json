@@ -25,7 +25,7 @@
     "typescript": "^7.0.2",
     "wrangler": "^4.172.1"
   },
-  "version": "2.9.2",
+  "version": "2.9.3",
   "description": "MCP server (Cloudflare Worker or local Claude Desktop extension): Grok, Gemini and GPT challenge Claude's answers with sourced web search.",
   "license": "MIT",
   "cloudflare": {
