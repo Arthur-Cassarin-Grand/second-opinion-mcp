@@ -5,9 +5,12 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.local.json",
     "types": "wrangler types",
-    "test": "esbuild test/parsers.ts --bundle --platform=node --format=esm --outfile=.test-out/parsers.mjs --log-level=warning && node .test-out/parsers.mjs"
+    "test": "esbuild test/parsers.ts --bundle --platform=node --format=esm --outfile=.test-out/parsers.mjs --log-level=warning && node .test-out/parsers.mjs && esbuild test/local.ts --bundle --platform=node --format=esm --loader:.md=text --outfile=.test-out/local.mjs --log-level=warning && node .test-out/local.mjs",
+    "build:desktop": "esbuild src/local.ts --bundle --platform=node --target=node20 --format=cjs --loader:.md=text --legal-comments=none --outfile=desktop/server/index.js --log-level=warning",
+    "pack:desktop": "npm run build:desktop && mcpb validate desktop/manifest.json && mcpb pack desktop second-opinion.mcpb",
+    "test:desktop": "npm run build:desktop && node test/stdio-smoke.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
@@ -15,12 +18,15 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
     "@cloudflare/workers-types": "^5.20261207.1",
+    "@types/node": "^24.19.4",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "wrangler": "^4.172.1"
   },
-  "version": "2.8.1",
-  "description": "Remote MCP server on Cloudflare Workers: Grok, Gemini and GPT challenge Claude's answers with sourced web search.",
+  "version": "2.9.2",
+  "description": "MCP server (Cloudflare Worker or local Claude Desktop extension): Grok, Gemini and GPT challenge Claude's answers with sourced web search.",
   "license": "MIT",
   "cloudflare": {
     "bindings": {

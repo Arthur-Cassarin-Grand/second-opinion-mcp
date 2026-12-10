@@ -1,0 +1,98 @@
+{
+  "manifest_version": "0.3",
+  "name": "second-opinion",
+  "display_name": "Second opinion",
+  "version": "2.9.2",
+  "description": "Grok, Gemini et GPT contestent les réponses de Claude, avec leurs propres recherches web.",
+  "long_description": "Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), lancez **/challenge** depuis le menu **+** de la conversation. Grok, Gemini et GPT répondent à la question sans voir la réponse de Claude, puis la critiquent, chacun avec sa propre recherche web. Claude liste ensuite les désaccords.\n\nSeule la clé **OpenRouter** est obligatoire. Les clés xAI, Google et OpenAI sont facultatives : elles prouvent quelles recherches ont été faites (X, Google, pages lues).\n\nCoût : environ 1,70 $ par /challenge, facturé sur vos clés. Durée : 1 à 3 minutes. La question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic.",
+  "author": {
+    "name": "Arthur Cassarin",
+    "url": "https://www.linkedin.com/in/arthur-cassarin-grand/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Arthur-Cassarin-Grand/second-opinion-mcp"
+  },
+  "homepage": "https://github.com/Arthur-Cassarin-Grand/second-opinion-mcp",
+  "support": "https://github.com/Arthur-Cassarin-Grand/second-opinion-mcp/issues",
+  "license": "MIT",
+  "keywords": [
+    "second opinion",
+    "challenge",
+    "grok",
+    "gemini",
+    "gpt",
+    "openrouter"
+  ],
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/index.js"
+      ],
+      "env": {
+        "OPENROUTER_API_KEY": "${user_config.openrouter_api_key}",
+        "XAI_API_KEY": "${user_config.xai_api_key}",
+        "GEMINI_API_KEY": "${user_config.gemini_api_key}",
+        "OPENAI_API_KEY": "${user_config.openai_api_key}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "challenge",
+      "description": "Protocole complet : Grok et Gemini à l'aveugle et en critique, GPT en critique, plus une référence Claude sans contexte."
+    },
+    {
+      "name": "get_second_opinion",
+      "description": "Récupère le résultat d'un challenge (gratuit, ne relance pas les modèles)."
+    },
+    {
+      "name": "second_opinion",
+      "description": "Passe unique à la demande (un mode, les modèles choisis)."
+    }
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=20.0.0"
+    }
+  },
+  "user_config": {
+    "openrouter_api_key": {
+      "type": "string",
+      "title": "Clé OpenRouter (obligatoire)",
+      "description": "Créez-la sur openrouter.ai/keys et fixez-lui une limite de crédit. Elle suffit à faire tourner tout le protocole.",
+      "sensitive": true,
+      "required": true
+    },
+    "xai_api_key": {
+      "type": "string",
+      "title": "Clé xAI (facultative)",
+      "description": "console.x.ai. Grok appelé en direct : preuve des recherches web et X. Laissez vide pour passer par OpenRouter.",
+      "sensitive": true,
+      "required": false
+    },
+    "gemini_api_key": {
+      "type": "string",
+      "title": "Clé Google AI Studio (facultative)",
+      "description": "aistudio.google.com/apikey, sur un projet avec facturation activée. Gemini en direct : liste des requêtes Google. Laissez vide pour passer par OpenRouter.",
+      "sensitive": true,
+      "required": false
+    },
+    "openai_api_key": {
+      "type": "string",
+      "title": "Clé OpenAI (facultative)",
+      "description": "platform.openai.com/api-keys. GPT en direct : liste des requêtes et des pages lues. Laissez vide pour passer par OpenRouter.",
+      "sensitive": true,
+      "required": false
+    }
+  },
+  "prompts_generated": true
+}

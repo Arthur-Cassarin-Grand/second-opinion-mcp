@@ -1,6 +1,6 @@
 # Second opinion : faites challenger Claude par Grok, Gemini et GPT
 
-Un serveur MCP à déployer sur **votre** compte Cloudflare, plus une commande `/challenge` pour Claude Code. Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), `/challenge` envoie la question à d'autres modèles, qui cherchent sur le web avec leurs propres sources et partent d'un contexte vierge :
+Une extension Claude Desktop (ou un serveur MCP sur **votre** compte Cloudflare), plus une commande `/challenge`. Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), `/challenge` envoie la question à d'autres modèles, qui cherchent sur le web avec leurs propres sources et partent d'un contexte vierge :
 
 | passe | modèle | recherche |
 |---|---|---|
@@ -18,7 +18,20 @@ Le livrable est la **liste des désaccords**, jamais un consensus ni un vote. Po
 - **Plafonnez vos dépenses** sur chaque clé (OpenRouter, xAI, Google, OpenAI). Quiconque obtient votre `MCP_TOKEN` peut dépenser vos crédits.
 - **Données** : la question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic (en direct ou via OpenRouter). Le serveur les garde 1 jour (état des jobs Cloudflare) et ne les écrit jamais dans les logs. N'y mettez des données client que si vous avez le droit de les partager avec ces fournisseurs. Pour une clé Google, utilisez un projet **avec facturation activée** : sur le niveau gratuit, Google peut utiliser les prompts pour améliorer ses produits.
 
-## Installation
+## Installation la plus simple : extension Claude Desktop
+
+Aucun serveur à déployer : le MCP tourne sur votre ordinateur, dans Claude Desktop.
+
+1. Téléchargez [`second-opinion.mcpb`](https://github.com/Arthur-Cassarin-Grand/second-opinion-mcp/releases/latest/download/second-opinion.mcpb).
+2. Double-cliquez dessus : Claude Desktop propose de l'installer.
+3. Collez votre clé [OpenRouter](https://openrouter.ai/keys) (la seule obligatoire), puis activez l'extension. Les clés xAI, Google et OpenAI sont facultatives (voir le tableau ci-dessous).
+4. Dans une conversation, après une réponse de Claude : menu **+**, puis **challenge**.
+
+Les clés sont gardées masquées par Claude Desktop. Les résultats des jobs sont gardés 1 jour dans un fichier temporaire privé de votre ordinateur, pour ne pas payer deux fois si l'extension redémarre.
+
+Pour construire l'extension vous-même : `npm install && npm run pack:desktop`.
+
+## Installation sur Cloudflare (claude.ai, Claude Code, plusieurs appareils)
 
 ### 1. Les clés
 
@@ -38,7 +51,7 @@ Cliquez sur le bouton **Deploy to Cloudflare** ci-dessus. Cloudflare copie ce d�
 
 ```sh
 curl https://second-opinion-mcp.<votre-sous-domaine>.workers.dev/health
-# ok second-opinion 2.8.1 (... grok via xai, gemini via google, openai via openai ...)
+# ok second-opinion 2.9.2 (... grok via xai, gemini via google, openai via openai ...)
 ```
 
 `/health` indique par quelle route passe chaque modèle.
@@ -101,7 +114,7 @@ Les autres identifiants de modèles sont dans `src/models.ts`. Ils changent vite
 - Les modèles décident eux-mêmes de chercher. Une passe sans recherche est signalée par un ⚠️.
 - Si une clé directe échoue (clé invalide, quota), la passe repart sur OpenRouter avec un avertissement : ses sources ne sont alors pas prouvées.
 - Les coûts Gemini et GPT sont estimés d'après les prix publics (signe `~`). Le coût de Grok est celui que renvoie xAI.
-- Claude Code coupe un appel d'outil MCP après 60 s environ. Les modèles tournent donc en tâche de fond, et Claude récupère le résultat avec `get_second_opinion`.
+- Claude Code et Claude Desktop coupent un appel d'outil MCP après 60 s environ. Les modèles tournent donc en tâche de fond, et Claude récupère le résultat avec `get_second_opinion`.
 - Un seul jeton partagé, sans limite de débit : ne le diffusez pas.
 
 ## Licence

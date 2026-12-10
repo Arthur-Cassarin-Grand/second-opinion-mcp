@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "node"
+    ],
+    "lib": [
+      "es2024"
+    ]
+  },
+  "include": [
+    "src/local.ts",
+    "src/md.d.ts",
+    "test/local.ts"
+  ],
+  "exclude": []
+}
