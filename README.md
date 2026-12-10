@@ -15,7 +15,7 @@ Le livrable est la **liste des désaccords**, jamais un consensus ni un vote. Po
 
 ## Avant de commencer : coût et données
 
-- **Coût** : de 0,60 $ environ (réglages par défaut : GPT et la référence Claude) à 2 $ environ (tous les modèles cochés) par `/challenge`, facturé par les fournisseurs sur vos propres clés. Durée : 1 à 3 minutes. Côté Cloudflare, le plan Workers gratuit inclut les Workflows mais limite le calcul à 10 ms de CPU par étape : ce cas n'a pas été testé. En cas d'erreur de dépassement CPU, passez au plan Workers Paid (5 $ par mois).
+- **Coût** : environ **1 € par exécution** de `/challenge` avec les réglages par défaut (davantage si vous cochez d'autres modèles), facturé par les fournisseurs sur vos propres clés. Durée : 1 à 3 minutes. Côté Cloudflare, le plan Workers gratuit inclut les Workflows mais limite le calcul à 10 ms de CPU par étape : ce cas n'a pas été testé. En cas d'erreur de dépassement CPU, passez au plan Workers Paid (5 $ par mois).
 - **Plafonnez vos dépenses** sur chaque clé (OpenRouter, xAI, Google, OpenAI). Quiconque obtient votre `MCP_TOKEN` peut dépenser vos crédits.
 - **Données** : la question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic (en direct ou via OpenRouter). Le serveur les garde 1 jour (état des jobs Cloudflare) et ne les écrit jamais dans les logs. N'y mettez des données client que si vous avez le droit de les partager avec ces fournisseurs. Pour une clé Google, utilisez un projet **avec facturation activée** : sur le niveau gratuit, Google peut utiliser les prompts pour améliorer ses produits.
 
