@@ -35,7 +35,7 @@ Dans les réglages de l'extension, une case par modèle :
 | Référence Claude vierge (**recommandé**) | coché | à l'aveugle, sans recherche | Anthropic via OpenRouter |
 | Grok | décoché | aveugle + critique | xAI |
 | Gemini | décoché | aveugle + critique | Google |
-| Kimi K3.1 Pro, DeepSeek V4 Pro, Qwen 3.8 | décochés | critique | Nebius (Pays-Bas) ou États-Unis, jamais en Chine |
+| Kimi K3.1 Pro, DeepSeek V4.1 Flash, Qwen 3.8 | décochés | critique | Mistral (France), Nebius (Pays-Bas) ou États-Unis, jamais en Chine |
 
 Une case décochée l'emporte toujours sur ce que Claude demande. Sur Cloudflare, les mêmes réglages passent par les variables `ENABLE_GPT`, `ENABLE_CLAUDE_BASELINE`, `ENABLE_GROK`, `ENABLE_GEMINI` (actives si absentes) et `ENABLE_KIMI`, `ENABLE_DEEPSEEK`, `ENABLE_QWEN` (inactives si absentes).
 

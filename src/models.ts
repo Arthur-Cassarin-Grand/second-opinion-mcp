@@ -59,10 +59,12 @@ export const MODELS: Record<ModelKey, ModelSpec> = {
     provider: { only: ["nebius", "fireworks", "deepinfra", "together"], order: ["nebius", "fireworks", "deepinfra", "together"] },
   },
   deepseek: {
-    slug: "deepseek/deepseek-v4-pro-0813",
-    label: "DeepSeek V4 Pro",
+    // Latest DeepSeek (2026-10-17). V4 Pro (deepseek/deepseek-v4-pro-0813) can be chosen in the settings:
+    // nebius, deepinfra and coreweave host both.
+    slug: "deepseek/deepseek-v4.1-flash-1017",
+    label: "DeepSeek V4.1 Flash",
     search: { engine: "exa", max_results: 8 },
-    provider: { only: ["nebius", "deepinfra", "coreweave"], order: ["nebius", "deepinfra", "coreweave"] },
+    provider: { only: ["mistral", "nebius", "deepinfra", "coreweave"], order: ["mistral", "nebius", "deepinfra", "coreweave"] },
   },
   qwen: {
     // Largest open-weight Qwen hosted outside China/Singapore; qwen4-max is Alibaba-only (SG).
