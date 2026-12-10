@@ -1,12 +1,13 @@
-# Second opinion : faites challenger Claude par Grok, Gemini et GPT
+# Second opinion : faites challenger Claude par d'autres IA
 
-Une extension Claude Desktop (ou un serveur MCP sur **votre** compte Cloudflare), plus une commande `/challenge`. Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), `/challenge` envoie la question à d'autres modèles, qui cherchent sur le web avec leurs propres sources et partent d'un contexte vierge :
+Une extension Claude Desktop, installée en un double-clic (ou un serveur MCP sur **votre** compte Cloudflare), avec une commande `/challenge`. Après une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), `/challenge` envoie la question à d'autres modèles, qui cherchent sur le web avec leurs propres sources et partent d'un contexte vierge. Page de présentation : [arthur-cassarin.com/second-opinion](https://arthur-cassarin.com/second-opinion).
 
-| passe | modèle | recherche |
+| passe | modèle | dans l'extension |
 |---|---|---|
-| à l'aveugle (sans voir la réponse de Claude) | Grok 4.7, Gemini 4 | web + X pour Grok, Google pour Gemini |
-| critique de la réponse de Claude | Grok 4.7, Gemini 4, GPT-6.2 Astra | idem, plus la recherche web OpenAI |
-| référence | Claude Opus 5.5 sans contexte ni recherche | aucune |
+| critique de la réponse de Claude | GPT-6.2 Astra (recherche web OpenAI) | coché par défaut |
+| référence | Claude Opus 5.5 sans contexte ni recherche (**recommandé**) | coché par défaut |
+| à l'aveugle (sans voir la réponse de Claude) et critique | Grok 4.7 (web + X), Gemini 4 (Google) | en option |
+| critique | Kimi K3.1 Pro, DeepSeek V4 Pro, Qwen 3.8, hébergés en Europe ou aux États-Unis | en option |
 
 Le livrable est la **liste des désaccords**, jamais un consensus ni un vote. Pour chaque passe, le tableau récapitulatif indique les recherches réellement effectuées : requêtes Google, recherches X avec le nombre de posts lus, et pages consultées, telles que les fournisseurs les déclarent.
 
@@ -14,7 +15,7 @@ Le livrable est la **liste des désaccords**, jamais un consensus ni un vote. Po
 
 ## Avant de commencer : coût et données
 
-- **Coût** : environ **1,70 $ par `/challenge`** (6 appels de modèles avec recherche), facturé par les fournisseurs sur vos propres clés. Durée : 1 à 3 minutes. Côté Cloudflare, le plan Workers gratuit inclut les Workflows mais limite le calcul à 10 ms de CPU par étape : ce cas n'a pas été testé. En cas d'erreur de dépassement CPU, passez au plan Workers Paid (5 $ par mois).
+- **Coût** : de 0,60 $ environ (réglages par défaut : GPT et la référence Claude) à 2 $ environ (tous les modèles cochés) par `/challenge`, facturé par les fournisseurs sur vos propres clés. Durée : 1 à 3 minutes. Côté Cloudflare, le plan Workers gratuit inclut les Workflows mais limite le calcul à 10 ms de CPU par étape : ce cas n'a pas été testé. En cas d'erreur de dépassement CPU, passez au plan Workers Paid (5 $ par mois).
 - **Plafonnez vos dépenses** sur chaque clé (OpenRouter, xAI, Google, OpenAI). Quiconque obtient votre `MCP_TOKEN` peut dépenser vos crédits.
 - **Données** : la question et la réponse de Claude partent chez xAI, Google, OpenAI et Anthropic (en direct ou via OpenRouter). Le serveur les garde 1 jour (état des jobs Cloudflare) et ne les écrit jamais dans les logs. N'y mettez des données client que si vous avez le droit de les partager avec ces fournisseurs. Pour une clé Google, utilisez un projet **avec facturation activée** : sur le niveau gratuit, Google peut utiliser les prompts pour améliorer ses produits.
 
