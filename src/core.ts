@@ -5,28 +5,46 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { callModel, DEFAULT_MODELS, MODELS, type ModelKey, type ModelResult } from "./models";
 import { buildPrompt, type Mode } from "./prompts";
+import {
+  AUDIO_FORMATS, callGeminiAudio, checkAudioUrl, DEFAULT_LISTEN_MODEL, GEMINI_ID, labelFromUrl, LISTEN_SYSTEM, MAX_AUDIO_BYTES, MAX_AUDIO_FILES, MAX_LISTEN_MODELS, mb, sign, UPLOAD_TTL_MS, verify,
+  AudioError, type AudioFile, type AudioSource, type FileRef, type MusicRef,
+} from "./audio";
+import { callLyria, isLyriaReference, LYRIA_MODEL, LYRIA_PRICE_USD, MUSIC_LINK_TTL_MS, type MusicResult } from "./music";
 
-export const VERSION = "2.9.6";
+export const VERSION = "2.11.1";
 
 /** One model call: a model, a pass, a prompt. */
 export interface Task {
   id: string; // e.g. "grok-blind", "claude-baseline"
   label: string;
   model: ModelKey;
-  mode: Mode;
+  mode: TaskMode;
   system: string;
   user: string;
   search: boolean;
+  /** Model id chosen for this call only (tool argument `model_overrides`). Wins over the settings. */
+  modelId?: string;
+  /** mode "listen": the files Gemini listens to, already held by Google. Mode "music": the one reference, if any. */
+  audio?: AudioFile[];
+  /** mode "music": Google's interaction id of the piece to retouch. */
+  previousId?: string;
 }
+
+/** "listen" = Gemini reviews audio files (tool `listen_audio`); "music" = Lyria creates or retouches a piece (tool `create_music`). */
+export type TaskMode = Mode | "listen" | "music";
 
 export interface JobParams {
   brief: string;
   draft?: string;
   role?: string;
   tasks: Task[];
+  /** `listen_audio`: the runner turns links into files, then gives the files to every task. */
+  audio?: AudioSource[];
+  /** This server's host name: a link, or a redirect, that points back to it is refused. */
+  ownHost?: string;
 }
 
-export type TaskResult = ModelResult & { task: string; taskLabel: string; mode: Mode };
+export type TaskResult = ModelResult & { task: string; taskLabel: string; mode: TaskMode; music?: MusicResult["music"] };
 
 export interface JobOutput {
   brief: string;
@@ -60,6 +78,8 @@ export type JobState =
   | { status: "unknown" };
 
 export interface JobRunner {
+  /** Largest job parameters the runner can take, in bytes of JSON. Unset = no limit. */
+  maxParamsBytes?: number;
   start(jobId: string, params: JobParams): Promise<void>;
   state(jobId: string): Promise<JobState>;
 }
@@ -82,7 +102,7 @@ export const isOn = (v?: string) => /^(true|1|yes|on)$/i.test(v?.trim() ?? "");
 export const EXTRAS: ModelKey[] = ["kimi", "deepseek", "qwen", "mistral"];
 
 /** Every challenger; the Claude baseline alone is not a challenge. */
-export const CHALLENGERS: ModelKey[] = ["grok", "gemini", "openai", ...EXTRAS];
+export const CHALLENGERS: ModelKey[] = ["grok", "gemini", "helium", "openai", ...EXTRAS];
 
 export type OpenAIMode = "off" | "critique" | "both";
 export const OPENAI_MODES = ["off", "critique", "both"] as const;
@@ -99,6 +119,8 @@ export function settingsFrom(env: {
   CHALLENGE_OPENAI?: string;
   ENABLE_GROK?: string;
   ENABLE_GEMINI?: string;
+  /** Turns off only the Gemini Helium critique. ENABLE_GEMINI=false turns off both Gemini models. */
+  ENABLE_HELIUM?: string;
   ENABLE_GPT?: string;
   ENABLE_CLAUDE_BASELINE?: string;
   ENABLE_KIMI?: string;
@@ -123,6 +145,7 @@ export function settingsFrom(env: {
       [
         ["grok", env.ENABLE_GROK],
         ["gemini", env.ENABLE_GEMINI],
+        ["helium", isOff(env.ENABLE_GEMINI) ? env.ENABLE_GEMINI : env.ENABLE_HELIUM],
         ["openai", env.ENABLE_GPT],
         ["claude", env.ENABLE_CLAUDE_BASELINE],
       ] as Array<[ModelKey, string | undefined]>
@@ -165,7 +188,7 @@ export function settingsFrom(env: {
 export const MODEL_ID = /^[a-z0-9][a-z0-9._:-]*(\/[a-z0-9][a-z0-9._:-]*)?$/i;
 
 /** OpenRouter vendor prefix per model, used when the user types a bare id. */
-const VENDOR: Record<ModelKey, string> = { grok: "x-ai", gemini: "google", openai: "openai", claude: "anthropic", kimi: "moonshotai", deepseek: "deepseek", qwen: "qwen", mistral: "mistralai", muse: "meta" };
+const VENDOR: Record<ModelKey, string> = { grok: "x-ai", gemini: "google", helium: "google", openai: "openai", claude: "anthropic", kimi: "moonshotai", deepseek: "deepseek", qwen: "qwen", mistral: "mistralai", muse: "meta" };
 /** "claude-fable-5.2" → "anthropic/claude-fable-5.2" (OpenRouter slug); a slug is kept as is. */
 export const toSlug = (k: ModelKey, id: string) => (id.includes("/") ? id : `${VENDOR[k]}/${id}`);
 /** "google/gemini-4-carbon" → "gemini-4-carbon" (provider's own API id). */
@@ -178,7 +201,17 @@ export const routes = (s: Settings) =>
   (Object.keys(s.models).length ? `, models: ${Object.entries(s.models).map(([k, v]) => `${k}=${v}`).join(" ")}` : "");
 
 export async function runTask(s: Settings, t: Task): Promise<TaskResult> {
-  const custom = s.models[t.model];
+  if (t.mode === "music") {
+    const ref = t.audio?.[0];
+    const r = await callLyria({ key: s.geminiKey ?? "", prompt: t.user, ...(ref ? { reference: ref } : {}), ...(t.previousId ? { previousId: t.previousId } : {}) });
+    return { ...r, task: t.id, taskLabel: t.label, mode: t.mode };
+  }
+  if (t.mode === "listen") {
+    // Google direct only, and no fallback to another model: the point is to compare the models asked.
+    const r = await callGeminiAudio({ key: s.geminiKey ?? "", model: t.modelId ?? DEFAULT_LISTEN_MODEL, system: t.system, question: t.user, files: t.audio ?? [], timeoutMs: s.timeoutMs });
+    return { ...r, task: t.id, taskLabel: t.label, mode: t.mode };
+  }
+  const custom = t.modelId ?? s.models[t.model];
   if (!custom) return runOnce(s, t);
   const r = await runOnce(s, t, custom);
   // A wrong or retired model name fails fast: rerun with the built-in model rather than lose the pass.
@@ -186,9 +219,17 @@ export async function runTask(s: Settings, t: Task): Promise<TaskResult> {
   const fb = await runOnce(s, t);
   return {
     ...fb,
-    note: `Model "${custom}" chosen in the settings failed (${(r.error ?? "").slice(0, 160)}); this pass used the default model instead. Fix the model name in the extension settings.` + (fb.note ? ` ${fb.note}` : ""),
+    note:
+      (t.modelId
+        ? `Model "${custom}" asked in model_overrides failed (${(r.error ?? "").slice(0, 160)}); this pass used the default model instead. Check the model name.`
+        : `Model "${custom}" chosen in the settings failed (${(r.error ?? "").slice(0, 160)}); this pass used the default model instead. Fix the model name in the extension settings.`) + (fb.note ? ` ${fb.note}` : ""),
   };
 }
+
+/** A pass that could not run at all (e.g. its audio could not be fetched). */
+export const failedTask = (t: Task, error: string): TaskResult => ({
+  model: t.model, label: t.label, slug: t.modelId ? `google/${t.modelId}` : MODELS[t.model].slug, ok: false, text: "", citations: [], searchCalls: 0, latencyMs: 0, error, task: t.id, taskLabel: t.label, mode: t.mode,
+});
 
 async function runOnce(s: Settings, t: Task, custom?: string): Promise<TaskResult> {
   const r = await callModel(t.model, {
@@ -209,27 +250,42 @@ async function runOnce(s: Settings, t: Task, custom?: string): Promise<TaskResul
 // --- Task building -------------------------------------------------------------
 
 /** grok, gemini and openai always search: their sources are the point. */
-export const mustSearch = (k: ModelKey) => k === "grok" || k === "gemini" || k === "openai" || EXTRAS.includes(k);
+export const mustSearch = (k: ModelKey) => k === "grok" || k === "gemini" || k === "helium" || k === "openai" || EXTRAS.includes(k);
 
-export function task(model: ModelKey, mode: Mode, brief: string, draft: string | undefined, role: string | undefined, search: boolean, id?: string, label?: string): Task {
+export function task(model: ModelKey, mode: Mode, brief: string, draft: string | undefined, role: string | undefined, search: boolean, id?: string, label?: string, modelId?: string): Task {
   const s = mustSearch(model) || search;
   const { system, user } = buildPrompt(mode, brief, draft, role, s, model === "grok");
-  return { id: id ?? `${model}-${mode}`, label: label ?? `${MODELS[model].label} — ${mode}`, model, mode, system, user, search: s };
+  return { id: id ?? `${model}-${mode}`, label: label ?? `${MODELS[model].label} — ${mode}`, model, mode, system, user, search: s, ...(modelId ? { modelId } : {}) };
 }
 
+/** Per-call model choice (tool argument). Only Grok for now; ids are checked with MODEL_ID. Unknown keys are refused. */
+export const MODEL_OVERRIDES = z.strictObject({
+  // A Grok id only: any other slug would send the brief to a vendor the user may have switched off.
+  grok: z.string().max(80).regex(/^(x-ai\/)?grok-[a-z0-9][a-z0-9._-]*$/i).optional().describe('Grok model id for this call only, e.g. "grok-4.3". Default: grok-4.7.'),
+});
+export type ModelOverrides = z.infer<typeof MODEL_OVERRIDES>;
+
+/** Applies the per-call model ids to the tasks of the models they name. */
+export const withOverrides = (tasks: Task[], o: ModelOverrides = {}): Task[] =>
+  tasks.map((t) => {
+    const id = (o as Partial<Record<ModelKey, string>>)[t.model];
+    return id ? { ...t, modelId: id } : t;
+  });
+
 /** The full /challenge protocol: blind + critique for each challenger, plus a blank-context Claude baseline. */
-export function challengeTasks(brief: string, draft: string, role: string | undefined, openai: OpenAIMode, disabled: readonly ModelKey[] = []): Task[] {
+export function challengeTasks(brief: string, draft: string, role: string | undefined, openai: OpenAIMode, disabled: readonly ModelKey[] = [], overrides: ModelOverrides = {}): Task[] {
   const all = [
     task("grok", "blind", brief, undefined, role, true),
     task("gemini", "blind", brief, undefined, role, true),
     ...(openai === "both" ? [task("openai", "blind", brief, undefined, role, true)] : []),
     task("grok", "critique", brief, draft, role, true),
     task("gemini", "critique", brief, draft, role, true),
+    task("helium", "critique", brief, draft, role, true),
     ...(openai !== "off" ? [task("openai", "critique", brief, draft, role, true)] : []),
     ...EXTRAS.map((k) => task(k, "critique", brief, draft, role, true)),
     task("claude", "blind", brief, undefined, role, false, "claude-baseline", "Claude baseline (blank context, no search) — blind"),
   ];
-  return all.filter((t) => !disabled.includes(t.model));
+  return withOverrides(all.filter((t) => !disabled.includes(t.model)), overrides);
 }
 
 // --- MCP tools ------------------------------------------------------------------
@@ -247,14 +303,16 @@ type ToolResult = { isError?: boolean; content: Array<{ type: "text"; text: stri
 type Progress = (elapsedMs: number) => Promise<void>;
 
 /** Waits up to WAIT_MS for the job, then returns either the results or a "still running" note. */
-export async function awaitJob(runner: JobRunner, jobId: string, taskFilter?: string, onTick?: Progress, waitMs = WAIT_MS): Promise<ToolResult> {
+export async function awaitJob(runner: JobRunner, jobId: string, taskFilter?: string, onTick?: Progress, waitMs = WAIT_MS, finish?: (results: TaskResult[]) => Promise<TaskResult[]>, justStarted = false): Promise<ToolResult> {
   const started = Date.now();
   const deadline = started + waitMs;
   for (;;) {
     const s = await runner.state(jobId);
     if (s.status === "complete") {
       const full = s.output;
-      const results = taskFilter ? full.results.filter((r) => r.task === taskFilter) : full.results;
+      const picked = taskFilter ? full.results.filter((r) => r.task === taskFilter) : full.results;
+      // `finish` adds what only the server that answers knows (signed download links).
+      const results = finish ? await finish(picked) : picked;
       if (!results.length) {
         return { isError: true, content: [{ type: "text", text: `No task "${taskFilter}" in job ${jobId}. Tasks: ${full.results.map((r) => r.task).join(", ")}` }] };
       }
@@ -266,7 +324,9 @@ export async function awaitJob(runner: JobRunner, jobId: string, taskFilter?: st
       };
     }
     if (s.status === "errored") return { isError: true, content: [{ type: "text", text: `Job ${jobId} errored: ${s.error}` }] };
-    if (s.status === "unknown") return { isError: true, content: [{ type: "text", text: `Unknown or expired job ${jobId} (jobs are kept 1 day).` }] };
+    // A job this very call created exists: a status read that fails is a job still starting, not a lost one.
+    // Saying "unknown" would invite a second start, and a second bill.
+    if (s.status === "unknown" && !justStarted) return { isError: true, content: [{ type: "text", text: `Unknown or expired job ${jobId} (jobs are kept 1 day).` }] };
     if (Date.now() + POLL_MS > deadline) {
       return {
         content: [
@@ -301,10 +361,21 @@ function progress(ctx: unknown): Progress | undefined {
   };
 }
 
-export function registerTools(server: McpServer, runner: JobRunner, settings: () => Settings) {
+/** Where this server receives uploads, and the secret that signs its links. Only the Worker has one. */
+export interface AudioHost {
+  origin: string;
+  secret: string;
+}
+
+/** The tasks of one `listen_audio` call: one pass per model, same files and question. */
+export const listenTasks = (question: string, models: readonly string[]): Task[] =>
+  [...new Set(models)].map((m) => ({ id: `listen-${m}`, label: `${m} — listen`, model: "gemini", mode: "listen", system: LISTEN_SYSTEM, user: question, search: false, modelId: m }));
+
+export function registerTools(server: McpServer, runner: JobRunner, settings: () => Settings, audioHost?: AudioHost) {
   const brief = z.string().min(20).max(40_000).describe("Self-contained, neutral brief. Must not contain or hint at Claude's answer.");
   const draft = z.string().max(60_000).describe("Claude's answer, verbatim.");
   const role = z.string().max(500).optional().describe("Optional expert perspective, e.g. 'CFO of a mid-size SaaS'.");
+  const model_overrides = MODEL_OVERRIDES.optional().describe('Optional model choice for this call only, e.g. {"grok": "grok-4.3"}. Leave unset unless the user asked for a specific model version: the default models are used (Grok 4.7).');
 
   const off = settings().disabled;
   const offNote = off.length
@@ -317,13 +388,41 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
   const withSkipped = (r: ToolResult, skipped: string[]): ToolResult =>
     skipped.length && r.content[0] ? { ...r, content: [{ type: "text", text: `_Skipped, switched off in the settings: ${skipped.join(", ")}._\n\n${r.content[0].text}` }, ...r.content.slice(1)] } : r;
 
-  async function startJob(params: JobParams, ctx: unknown): Promise<ToolResult> {
-    if (!settings().openrouterKey) {
+  // A piece created by Lyria: the link and the reference are signed when the result is collected, with this server's secret.
+  const finish = audioHost
+    ? (results: TaskResult[]) =>
+        Promise.all(
+          results.map(async (r) => {
+            if (!r.ok || !r.music) return r;
+            const token = await sign(audioHost.secret, { k: "mus", exp: Date.now() + MUSIC_LINK_TTL_MS, i: r.music.id } satisfies MusicRef);
+            const ext = r.music.mime === "audio/wav" ? "wav" : "mp3";
+            return {
+              ...r,
+              text:
+                `**Download** (${r.music.mime}, ${mb(r.music.bytes)}, link valid 7 days): ${audioHost.origin}/music/${token}/lyria-4.${ext}\n\n` +
+                `**music_ref**: \`${token}\` (pass it as edit_of to retouch this piece; each retouch costs $${LYRIA_PRICE_USD.toFixed(2)})\n\n` +
+                `**Song plan and lyrics returned by Lyria**\n\n${r.text}`,
+            };
+          }),
+        )
+    : undefined;
+
+  async function startJob(params: JobParams, ctx: unknown, needsOpenRouter = true): Promise<ToolResult> {
+    if (needsOpenRouter && !settings().openrouterKey) {
       return { isError: true, content: [{ type: "text", text: "The OpenRouter API key is missing. In Claude Desktop: Settings, Extensions, Second opinion, Configure. On Cloudflare: set the OPENROUTER_API_KEY secret." }] };
+    }
+    if (runner.maxParamsBytes) {
+      const size = new TextEncoder().encode(JSON.stringify(params)).length;
+      if (size > runner.maxParamsBytes) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Too much text for one job: ${params.tasks.length} passes each carry the brief and the draft (${Math.round(size / 1000)} kB, limit ${Math.round(runner.maxParamsBytes / 1000)} kB). Shorten the brief or the draft, or run fewer passes. Nothing was started or billed.` }],
+        };
+      }
     }
     const jobId = `so-${crypto.randomUUID()}`;
     await runner.start(jobId, params);
-    const r = await awaitJob(runner, jobId, undefined, progress(ctx));
+    const r = await awaitJob(runner, jobId, undefined, progress(ctx), undefined, finish, true);
     const bad = settings().badModels;
     return bad?.length && r.content[0]
       ? { ...r, content: [{ type: "text", text: `> ⚠️ Model names ignored (invalid format), default models used: ${bad.join(", ")}. Fix them in the extension settings.\n\n${r.content[0].text}` }, ...r.content.slice(1)] }
@@ -335,8 +434,8 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
     {
       description:
         "Run the full challenge protocol in one background job: Grok (web + X search) and Gemini (Google search), each in blind mode " +
-        "(answer the brief without seeing Claude's answer) and critique mode (attack the draft), GPT (web search) in critique mode, " +
-        "plus a blank-context Claude baseline (blind, no search). 6 calls by default. Optional extra critics if the user checked them: Kimi, DeepSeek, Qwen, Mistral. " +
+        "(answer the brief without seeing Claude's answer) and critique mode (attack the draft), Gemini Helium and GPT (web search) in critique mode, " +
+        "plus a blank-context Claude baseline (blind, no search). 7 calls by default. Optional extra critics if the user checked them: Kimi, DeepSeek, Qwen, Mistral. " +
         "Waits up to 45 s, then returns a job_id: call get_second_opinion(job_id) until complete (2–4 min)." +
         offNote,
       inputSchema: z.object({
@@ -344,12 +443,13 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
         draft,
         role,
         openai: z.enum(OPENAI_MODES).optional().describe("GPT passes. Leave unset (default: critique, GPT is part of the standard protocol). Set off ONLY if the user explicitly asked to exclude GPT/OpenAI; both only if the user asked for a GPT blind pass too."),
+        model_overrides,
       }),
     },
     async (a, ctx) => {
       const { disabled, openaiDefault } = settings();
       if (CHALLENGERS.every((k) => disabled.includes(k))) return noModel("No challenger left (Grok, Gemini, GPT).");
-      const tasks = challengeTasks(a.brief, a.draft, a.role, a.openai ?? openaiDefault, disabled);
+      const tasks = challengeTasks(a.brief, a.draft, a.role, a.openai ?? openaiDefault, disabled, a.model_overrides);
       const r = await startJob({ brief: a.brief, draft: a.draft, ...(a.role ? { role: a.role } : {}), tasks }, ctx);
       return withSkipped(r, disabled);
     },
@@ -360,7 +460,7 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
     {
       description:
         "Ad-hoc single pass (prefer `challenge` for the full protocol). mode=blind: models answer the brief without seeing Claude's answer. " +
-        "mode=critique: models attack `draft`. Models: grok, gemini, openai, kimi, deepseek, qwen, mistral (always search), claude, muse. " +
+        "mode=critique: models attack `draft`. Models: grok, gemini, helium (Gemini Helium), openai, kimi, deepseek, qwen, mistral (always search), claude, muse. " +
         "Waits up to 45 s, then returns a job_id for get_second_opinion." +
         offNote,
       inputSchema: z.object({
@@ -370,6 +470,7 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
         models: z.array(z.enum(MODEL_KEYS)).min(1).max(5).optional().describe(`Default: ${DEFAULT_MODELS.join(", ")}`),
         search: z.boolean().optional().describe("Web search for claude/muse (default true). Ignored for the other models: they always search."),
         role,
+        model_overrides,
       }),
     },
     async (a, ctx) => {
@@ -380,7 +481,7 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
       const asked = [...new Set(a.models ?? DEFAULT_MODELS)];
       const keys = asked.filter((k) => !disabled.includes(k));
       if (!keys.length) return noModel(`No requested model left (${asked.join(", ")}).`);
-      const tasks = keys.map((k) => task(k, a.mode, a.brief, a.mode === "critique" ? a.draft : undefined, a.role, a.search ?? true));
+      const tasks = withOverrides(keys.map((k) => task(k, a.mode, a.brief, a.mode === "critique" ? a.draft : undefined, a.role, a.search ?? true)), a.model_overrides);
       const r = await startJob({ brief: a.brief, ...(a.draft ? { draft: a.draft } : {}), ...(a.role ? { role: a.role } : {}), tasks }, ctx);
       return withSkipped(r, asked.filter((k) => disabled.includes(k)));
     },
@@ -391,18 +492,196 @@ export function registerTools(server: McpServer, runner: JobRunner, settings: ()
     {
       description:
         "Collect the result of a challenge or second_opinion job (with the brief and draft that were sent). Waits up to 45 s; call again if still running. " +
-        "Free: does not re-run models. If the full output is too long for your client, pass `task` (e.g. grok-blind, gemini-critique, claude-baseline) to get one pass at a time.",
+        "Also collects listen_audio and create_music jobs. Free: does not re-run models. If the full output is too long for your client, pass `task` (e.g. grok-blind, gemini-critique, helium-critique, claude-baseline) to get one pass at a time.",
       inputSchema: z.object({
         job_id: z.string().regex(JOB_ID),
-        task: z.string().max(40).optional().describe("Return only this pass: grok-blind, gemini-blind, grok-critique, gemini-critique, openai-critique, claude-baseline, or <model>-<mode>."),
+        task: z.string().max(80).optional().describe("Return only this pass: grok-blind, gemini-blind, grok-critique, gemini-critique, helium-critique, openai-critique, claude-baseline, <model>-<mode>, or listen-<gemini model id>."),
       }),
     },
     async ({ job_id, task }, ctx) => {
       try {
-        return await awaitJob(runner, job_id, task, progress(ctx));
+        return await awaitJob(runner, job_id, task, progress(ctx), undefined, finish);
       } catch {
         return { isError: true, content: [{ type: "text", text: `Unknown or expired job ${job_id} (jobs are kept 1 day).` }] };
       }
+    },
+  );
+
+  if (audioHost) registerAudioTools(server, audioHost, settings, (p, ctx) => startJob(p, ctx, false));
+}
+
+// --- Audio tools (Worker only) --------------------------------------------------
+
+function registerAudioTools(server: McpServer, host: AudioHost, settings: () => Settings, startJob: (p: JobParams, ctx: unknown) => Promise<ToolResult>) {
+  const err = (text: string): ToolResult => ({ isError: true, content: [{ type: "text", text }] });
+  const noKey = "Audio review needs Gemini called directly at Google: set the GEMINI_API_KEY secret on the Worker. There is no OpenRouter fallback for audio.";
+  const ownHost = new URL(host.origin).hostname;
+  // The on/off switches of the settings win here too: Gemini off = no audio review; Helium off = not that model.
+  const refusal = (models: readonly string[] = []): string | undefined => {
+    const s = settings();
+    if (s.disabled.includes("gemini")) return "Gemini is switched off in the settings (ENABLE_GEMINI): audio review is off too. Tool arguments cannot re-enable it.";
+    if (!s.geminiKey) return noKey;
+    if (s.disabled.includes("helium") && models.some((m) => m.includes("helium"))) return "Gemini Helium is switched off in the settings (ENABLE_HELIUM): choose another model.";
+    return undefined;
+  };
+
+  server.registerTool(
+    "prepare_audio_upload",
+    {
+      description:
+        "Get a temporary upload link for audio files that sit on the machine where you run commands (the user's computer or your sandbox), when there is no https link to give to listen_audio. " +
+        "Returns a curl command: each upload answers with an `audio_ref` to pass to listen_audio. The link lasts 15 minutes. Free.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const no = refusal();
+      if (no) return err(no);
+      const token = await sign(host.secret, { k: "up", exp: Date.now() + UPLOAD_TTL_MS });
+      const link = `${host.origin}/upload/${token}/`;
+      return {
+        content: [
+          {
+            type: "text",
+            text: [
+              `Upload link, valid 15 minutes. One request per file, several files allowed, ${mb(MAX_AUDIO_BYTES)} each at most. Formats: ${AUDIO_FORMATS}.`,
+              "",
+              "```bash",
+              `curl -sS -T "<path/to/file.mp3>" "${link}"`,
+              "```",
+              "",
+              'Each upload answers JSON with "audio_ref": pass it to listen_audio as {"ref": "<audio_ref>"}. The link ends with "/": curl adds the file name, which becomes the label (rename files that have spaces, or write a name after the "/" yourself).',
+              "A ref can be reused for 46 hours. The audio is stored by Google (Gemini Files API), which deletes it after 48 hours; nothing is kept on this server.",
+              `The machine that runs curl must be allowed to reach ${ownHost}. Use the link only in that command: do not show it or copy it anywhere else.`,
+            ].join("\n"),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "listen_audio",
+    {
+      description:
+        "Have Gemini listen to audio files (music, voices, sound effects) and answer a free question in writing, with timestamps. Several files in one call are compared with each other. " +
+        "Give each file as an https link the server downloads itself (e.g. a signed ElevenLabs link), or as a ref from prepare_audio_upload for a local file. " +
+        `Formats: ${AUDIO_FORMATS}. Gemini hears a mono, reduced-bitrate version: not suited to judging stereo or fine fidelity. ` +
+        "Waits up to 45 s, then returns a job_id: call get_second_opinion(job_id) until complete. Billed per model listed.",
+      inputSchema: z.object({
+        question: z.string().min(5).max(8_000).describe("What to assess, in free text. Say what the audio is for (scene, mood, character) if it matters."),
+        audio: z
+          .array(
+            z.strictObject({
+              url: z.string().min(1).max(2_000).optional().describe("https link to the audio file. Exactly one of url, ref, music_ref."),
+              ref: z.string().min(1).max(800).optional().describe("audio_ref returned by an upload made with prepare_audio_upload. Either url or ref."),
+              music_ref: z.string().min(1).max(800).optional().describe("music_ref of a piece made with create_music. Use it instead of the download link, which this server does not fetch."),
+              label: z.string().max(80).optional().describe("Short name used in the answer, e.g. 'theme A'. Default: the file name."),
+            }),
+          )
+          .min(1)
+          .max(MAX_AUDIO_FILES),
+        models: z
+          .array(z.string().max(64).regex(GEMINI_ID))
+          .min(1)
+          .max(MAX_LISTEN_MODELS)
+          .optional()
+          .describe(`Gemini model ids, one pass each, to compare them: e.g. ["gemini-4-neon", "gemini-helium", "gemini-4-carbon"]. Leave unset unless the user asked for a model: default ["${DEFAULT_LISTEN_MODEL}"].`),
+      }),
+    },
+    async (a, ctx) => {
+      const models = a.models ?? [DEFAULT_LISTEN_MODEL];
+      const no = refusal(models);
+      if (no) return err(no);
+      const sources: AudioSource[] = [];
+      const lines: string[] = [];
+      for (const [i, item] of a.audio.entries()) {
+        const n = `audio[${i}]`;
+        if ([item.url, item.ref, item.music_ref].filter((v) => v !== undefined).length !== 1) return err(`${n}: give exactly one of url, ref or music_ref.`);
+        if (item.music_ref !== undefined) {
+          const m = await verify<MusicRef>(host.secret, item.music_ref, "mus");
+          if (!m) return err(`${n}: this music_ref is invalid or expired (7 days). Collect the create_music job again for a fresh one.`);
+          const label = item.label?.trim() || `Lyria piece ${i + 1}`;
+          sources.push({ label, musicId: m.i });
+          lines.push(`${i + 1}. ${label} (piece created by Lyria)`);
+        } else if (item.url) {
+          let u: URL;
+          try {
+            u = checkAudioUrl(item.url, ownHost);
+          } catch (e) {
+            return err(`${n}: ${e instanceof AudioError ? e.message : "not a valid URL"}.`);
+          }
+          const label = item.label?.trim() || labelFromUrl(u) || `audio ${i + 1}`;
+          sources.push({ label, url: u.toString() });
+          lines.push(`${i + 1}. ${label} (link on ${u.hostname})`);
+        } else {
+          const r = await verify<FileRef>(host.secret, item.ref ?? "", "ref");
+          if (!r) return err(`${n}: this ref is invalid or expired (refs last 46 hours). Upload the file again with prepare_audio_upload.`);
+          const label = item.label?.trim() || r.n || `audio ${i + 1}`;
+          sources.push({ label, file: { label, name: r.f, mime: r.m, bytes: r.b } });
+          lines.push(`${i + 1}. ${label} (uploaded file, ${r.m}, ${mb(r.b)})`);
+        }
+      }
+      return startJob({ brief: `${a.question}\n\nAudio files:\n${lines.join("\n")}`, tasks: listenTasks(a.question, models), audio: sources, ownHost }, ctx);
+    },
+  );
+
+  server.registerTool(
+    "create_music",
+    {
+      description:
+        `PAID: every call costs $${LYRIA_PRICE_USD.toFixed(2)} (Google Lyria 4), whatever the length, and so does every retouch. Call it only when the user asked for a piece or a retouch, once per request; never retry a call that returned a job_id. A rare restart of the hosting platform during the request can make Google bill it twice. ` +
+        "Creates a 48 kHz stereo MP3 of about 45 s to 5 min from a text prompt (say the length, tempo, key, instruments, mood, structure). " +
+        "Optional `reference`: one purely instrumental WAV or MP3 (3 s at least) to take the style from or to arrange; Google refuses any voice. " +
+        "Optional `edit_of`: the music_ref of a piece made here, to retouch it (replace a passage by timestamps, extend, or add, remove or swap ONE instrument per call). " +
+        "Waits up to 45 s, then returns a job_id: call get_second_opinion(job_id) until complete (up to 5 min). The result gives a download link, a music_ref and the cost. To have the piece reviewed, pass its music_ref to listen_audio (not the download link).",
+      inputSchema: z.object({
+        prompt: z.string().min(10).max(4_000).describe("What to compose, or for a retouch what to change and where (e.g. 'Between 0:40 and 0:55, replace the synth lead with a cello')."),
+        instrumental: z.boolean().optional().describe("Default true: no vocals. Set false only if the user wants singing. Ignored for a retouch."),
+        reference: z
+          .strictObject({
+            url: z.string().min(1).max(2_000).optional().describe("https link to the instrumental reference. Either url or ref."),
+            ref: z.string().min(1).max(800).optional().describe("audio_ref from prepare_audio_upload. Either url or ref."),
+          })
+          .optional(),
+        edit_of: z.string().min(1).max(800).optional().describe("music_ref of the piece to retouch. Not together with reference."),
+      }),
+    },
+    async (a, ctx) => {
+      const no = refusal();
+      if (no) return err(no);
+      if (a.edit_of !== undefined && a.reference) return err("Give either edit_of (retouch a piece made here) or reference (start from an audio file), not both.");
+      let previousId: string | undefined;
+      if (a.edit_of !== undefined) {
+        const m = await verify<MusicRef>(host.secret, a.edit_of, "mus");
+        if (!m) return err("edit_of: this music_ref is invalid or expired (7 days). Collect the job again for a fresh one, or create the piece again. Nothing was billed.");
+        previousId = m.i;
+      }
+      const sources: AudioSource[] = [];
+      let line = "";
+      if (a.reference) {
+        const { url, ref } = a.reference;
+        if (!url === !ref) return err("reference: give either url or ref, not both and not neither.");
+        if (url) {
+          let u: URL;
+          try {
+            u = checkAudioUrl(url, ownHost);
+          } catch (e) {
+            return err(`reference: ${e instanceof AudioError ? e.message : "not a valid URL"}.`);
+          }
+          const label = labelFromUrl(u) || "reference";
+          sources.push({ label, url: u.toString() });
+          line = `\n\nReference: ${label} (link on ${u.hostname})`;
+        } else {
+          const r = await verify<FileRef>(host.secret, ref ?? "", "ref");
+          if (!r) return err("reference: this ref is invalid or expired (refs last 46 hours). Upload the file again with prepare_audio_upload. Nothing was billed.");
+          if (!isLyriaReference(r.m)) return err(`reference: Lyria takes WAV or MP3 only (this file is ${r.m}). Nothing was billed.`);
+          sources.push({ label: r.n, file: { label: r.n, name: r.f, mime: r.m, bytes: r.b } });
+          line = `\n\nReference: ${r.n} (uploaded file, ${r.m}, ${mb(r.b)})`;
+        }
+      }
+      const prompt = previousId || a.instrumental === false ? a.prompt : `${a.prompt}\n\nInstrumental only, no vocals.`;
+      const task: Task = { id: `music-${LYRIA_MODEL}`, label: `Lyria 4 — ${previousId ? "retouch" : "music"}`, model: "gemini", mode: "music", system: "", user: prompt, search: false, modelId: LYRIA_MODEL, ...(previousId ? { previousId } : {}) };
+      return startJob({ brief: `${prompt}${line}${previousId ? "\n\nRetouch of an existing piece." : ""}`, tasks: [task], ...(sources.length ? { audio: sources } : {}), ownHost }, ctx);
     },
   );
 }
@@ -429,7 +708,7 @@ export function summary(jobId: string, results: TaskResult[]): string {
 export function render(jobId: string, out: JobOutput, withHeader = true): string {
   const header = [
     `# Job ${jobId}`,
-    "## Brief sent",
+    out.results.every((r) => r.mode === "music") ? "## Music request sent" : out.results.every((r) => r.mode === "listen") ? "## Question and files sent" : "## Brief sent",
     "```\n" + out.brief + "\n```",
     out.draft ? "## Draft sent (critique passes)\n```\n" + out.draft + "\n```" : null,
     out.role ? `**Role:** ${out.role}` : null,
@@ -451,6 +730,7 @@ export function render(jobId: string, out: JobOutput, withHeader = true): string
     const head = `## ${r.taskLabel} (${meta})`;
     const note = r.note ? `\n\n> ⚠️ ${r.note}` : "";
     if (!r.ok) return `${head}${note}\n\n**ERROR:** ${r.error}`;
+    if (r.mode === "listen" || r.mode === "music") return `${head}${note}\n\n${r.text}`;
     const warn =
       mustSearch(r.model) && r.searchCalls === 0
         ? "\n\n> ⚠️ No search was performed: any URL in the text comes from the model's memory and is unverified.\n"

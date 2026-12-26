@@ -31,9 +31,9 @@ Data: the brief and the draft are sent to xAI, Google, OpenAI and Anthropic (dir
 
 ## 3. Run the challenge
 Call the `challenge` tool **once** with `brief`, `draft` (verbatim) and, only if the user gave a focus/perspective, `role`. Leave `openai` unset (default: GPT critique only) unless the user asks for GPT in blind too (`both`) or for no GPT (`off`).
-The server runs the whole protocol itself (Grok and Gemini in blind and critique, GPT in critique, all with web search forced (X for Grok, Google for Gemini), plus the blank-context Claude baseline without search). Do not replace it with individual `second_opinion` calls, do not shorten the brief or the draft, and never try to disable search.
+The server runs the whole protocol itself (Grok and Gemini in blind and critique, Gemini Helium and GPT in critique, all with web search forced (X for Grok, Google for Gemini), plus the blank-context Claude baseline without search). Do not replace it with individual `second_opinion` calls, do not shorten the brief or the draft, and never try to disable search.
 It returns a `job_id` after ~45 s: call `get_second_opinion(job_id)` repeatedly until status is complete (usually 2–4 min). Never call `challenge` again for the same request: it would bill the models twice.
-If the complete output is too long for your client (it is often 30–60k characters), fetch it pass by pass with `get_second_opinion(job_id, task)` for task in grok-blind, gemini-blind, grok-critique, gemini-critique, openai-critique, claude-baseline. Read the `text` content, not only the metadata.
+If the complete output is too long for your client (it is often 30–60k characters), fetch it pass by pass with `get_second_opinion(job_id, task)` for task in grok-blind, gemini-blind, grok-critique, gemini-critique, helium-critique, openai-critique, claude-baseline. Read the `text` content, not only the metadata.
 If one model returns an ERROR, report it verbatim and continue with the others.
 If the tool reports a model as switched off in the settings, write "off (settings)" in its column and never try to re-enable it through tool arguments.
 
@@ -44,7 +44,7 @@ Paste the tool output **exactly as returned** (brief, draft, then each model's t
 
 ### B. Disagreement table
 | Point | Claude (initial) | Grok | Gemini | GPT | Baseline Claude | Evidence that would settle it |
-Only points where at least one model diverges from the draft, or where the draft is silent. Write "—" when a model says nothing on a point. Never add a "majority" or "consensus" column. Order by stakes, not by number of models agreeing.
+Only points where at least one model diverges from the draft, or where the draft is silent. Write "—" when a model says nothing on a point. Never add a "majority" or "consensus" column. The Gemini column covers both Gemini models (Carbon and Helium): say which one raised the point, and count them as one source, since they come from the same family. Order by stakes, not by number of models agreeing.
 
 ### C. New facts: verification
 For every new factual claim a challenger brings (figure, event, competitor, regulation, price):

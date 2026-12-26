@@ -22,10 +22,7 @@
   ],
   "vars": {
     "MODEL_TIMEOUT_MS": "240000",
-    // Gemini via OpenRouter (fallback, or when GEMINI_API_KEY is not set)
-    "GEMINI_SLUG": "google/gemini-4-argon",
-    // Gemini via Google directly (when GEMINI_API_KEY is set)
-    "GEMINI_DIRECT_MODEL": "gemini-4-carbon",
+    // Gemini models: defaults are in src/models.ts. GEMINI_SLUG (OpenRouter) and GEMINI_DIRECT_MODEL (Google) override them.
     // GPT passes in `challenge` when the caller does not say: off | critique | both
     "CHALLENGE_OPENAI": "critique"
   }

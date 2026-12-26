@@ -2,7 +2,7 @@
 import { mkdtempSync, readFileSync, statSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { awaitJob, challengeTasks, EXTRAS, isOff, optKey, runTask, task, toDirectId, toSlug, routes, settingsFrom, type Settings } from "../src/core";
+import { awaitJob, challengeTasks, EXTRAS, isOff, MODEL_OVERRIDES, optKey, registerTools, runTask, task, toDirectId, toSlug, routes, settingsFrom, withOverrides, type JobParams, type Settings } from "../src/core";
 import { localRunner } from "../src/local";
 import { MODELS } from "../src/models";
 
@@ -33,7 +33,7 @@ check("Desktop defaults: only GPT critique + Claude baseline", deskTasks.join(",
 const extras = settingsFrom({ OPENROUTER_API_KEY: "k", ENABLE_KIMI: "true", ENABLE_DEEPSEEK: "true", ENABLE_QWEN: "false" });
 check("checked extras are on, unchecked stay off", extras.disabled.join(",") === "qwen,mistral", extras.disabled);
 const ext = challengeTasks("A neutral brief of at least twenty characters.", "d", undefined, "critique", extras.disabled).map((t) => t.id);
-check("checked extras add a critique pass each", ext.includes("kimi-critique") && ext.includes("deepseek-critique") && !ext.some((t) => t.startsWith("qwen")) && ext.length === 8, ext);
+check("checked extras add a critique pass each", ext.includes("kimi-critique") && ext.includes("deepseek-critique") && !ext.some((t) => t.startsWith("qwen")) && ext.length === 9, ext);
 const CN = ["moonshotai", "alibaba", "deepseek", "baidu", "novita", "siliconflow", "nex-agi"];
 for (const k of EXTRAS) {
   const p = MODELS[k].provider as { only?: string[] } | undefined;
@@ -43,8 +43,8 @@ const noGpt = settingsFrom({ OPENROUTER_API_KEY: "k", ENABLE_GPT: "false", ENABL
 check("unchecked GPT and baseline are disabled", noGpt.disabled.join(",") === "openai,claude,kimi,deepseek,qwen,mistral", noGpt.disabled);
 check("routes line shows disabled models", routes(noGpt).endsWith("disabled: openai, claude, kimi, deepseek, qwen, mistral"), routes(noGpt));
 const both = challengeTasks("A neutral brief of at least twenty characters.", "d", undefined, "both", noGpt.disabled).map((t) => t.id);
-check("unchecked GPT wins over openai=both: no GPT pass, no baseline", both.join(",") === "grok-blind,gemini-blind,grok-critique,gemini-critique", both);
-check("all on: 6 default passes + 4 extra critiques", challengeTasks("A neutral brief of at least twenty characters.", "d", undefined, "critique", []).length === 10);
+check("unchecked GPT wins over openai=both: no GPT pass, no baseline", both.join(",") === "grok-blind,gemini-blind,grok-critique,gemini-critique,helium-critique", both);
+check("all on: 7 default passes + 4 extra critiques", challengeTasks("A neutral brief of at least twenty characters.", "d", undefined, "critique", []).length === 11);
 
 // --- runner, with a fake OpenRouter that answers after a delay ---
 let calls = 0;
@@ -63,7 +63,7 @@ globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
   );
 }) as typeof fetch;
 
-const s: Settings = { ...empty, timeoutMs: 5_000 }; // extras off: the 6 default passes
+const s: Settings = { ...empty, timeoutMs: 5_000 }; // extras off: the 7 default passes
 const dir = mkdtempSync(join(tmpdir(), "so-test-"));
 const runner = localRunner(() => s, dir);
 const jobId = `so-${crypto.randomUUID()}`;
@@ -73,13 +73,13 @@ check("job is running right after start", (await runner.state(jobId)).status ===
 
 const res = await awaitJob(runner, jobId, undefined, undefined, 5_000);
 const text = res.content[0]?.text ?? "";
-check("6 passes run, all ok", calls === 6 && !res.isError, { calls, isError: res.isError });
-check("output has every pass and the brief", ["grok-blind", "gemini-blind", "grok-critique", "gemini-critique", "openai-critique", "claude-baseline"].every((t) => text.includes(`| ${t} |`)) && text.includes("## Brief sent"), text.slice(0, 400));
-check("total cost summed", text.includes("total 0.060 $"), text.slice(0, 120));
+check("7 passes run, all ok", calls === 7 && !res.isError, { calls, isError: res.isError });
+check("output has every pass and the brief", ["grok-blind", "gemini-blind", "grok-critique", "gemini-critique", "helium-critique", "openai-critique", "claude-baseline"].every((t) => text.includes(`| ${t} |`)) && text.includes("## Brief sent"), text.slice(0, 400));
+check("total cost summed", text.includes("total 0.070 $"), text.slice(0, 120));
 
 const f = join(dir, `${jobId}.json`);
 check("result cached on disk, private", existsSync(f) && (statSync(f).mode & 0o777) === 0o600, existsSync(f) ? (statSync(f).mode & 0o777).toString(8) : "missing");
-check("cache holds the results", (JSON.parse(readFileSync(f, "utf8")) as { results: unknown[] }).results.length === 6);
+check("cache holds the results", (JSON.parse(readFileSync(f, "utf8")) as { results: unknown[] }).results.length === 7);
 
 // A restarted extension (new runner, empty memory) still returns the paid result, without calling models again.
 const before = calls;
@@ -112,6 +112,85 @@ check("custom Claude model is the one called, and named in the output", asked.jo
 asked.length = 0;
 const bad = await runTask({ ...empty, models: { claude: "bad-model-9" }, timeoutMs: 5_000 }, task("claude", "blind", "A neutral brief of at least twenty characters.", undefined, undefined, false));
 check("refused model name: falls back to the default model, with a warning", asked.join(",") === "anthropic/bad-model-9,anthropic/claude-opus-5.5" && bad.ok && (bad.note ?? "").includes('Model "bad-model-9"'), { asked, note: bad.note });
+
+// --- model chosen per call (model_overrides) ---
+const B = "A neutral brief of at least twenty characters.";
+check("model_overrides: valid Grok id accepted, absent is fine", MODEL_OVERRIDES.safeParse({ grok: "grok-4.3" }).success && MODEL_OVERRIDES.safeParse({}).success && MODEL_OVERRIDES.optional().safeParse(undefined).success);
+check("model_overrides: bad id refused (MODEL_ID)", !MODEL_OVERRIDES.safeParse({ grok: "grok 4.3; rm -rf /" }).success && !MODEL_OVERRIDES.safeParse({ grok: "" }).success && !MODEL_OVERRIDES.safeParse({ grok: "a/b/c" }).success);
+check("model_overrides: a slug of another vendor is refused for Grok (it would reach a model the user may have switched off)", !MODEL_OVERRIDES.safeParse({ grok: "openai/gpt-6.2-astra" }).success && !MODEL_OVERRIDES.safeParse({ grok: "deepseek/deepseek-v4-pro" }).success && !MODEL_OVERRIDES.safeParse({ grok: "gpt-6.2-astra" }).success && MODEL_OVERRIDES.safeParse({ grok: "x-ai/grok-4.3" }).success);
+check("model_overrides: other models and unknown keys refused", !MODEL_OVERRIDES.safeParse({ gemini: "gemini-4-carbon" }).success && !MODEL_OVERRIDES.safeParse({ grok: "grok-4.3", foo: "x" }).success);
+const plain = challengeTasks(B, "d", undefined, "critique", empty.disabled);
+check("no override: no task carries a model id (Grok stays on the default)", plain.length === 7 && plain.every((t) => t.modelId === undefined), plain.map((t) => [t.id, t.modelId]));
+const ov = challengeTasks(B, "d", undefined, "critique", empty.disabled, { grok: "grok-4.3" });
+check("challenge override: both Grok passes get grok-4.3, the others nothing", ov.filter((t) => t.modelId === "grok-4.3").map((t) => t.id).join(",") === "grok-blind,grok-critique" && ov.filter((t) => t.model !== "grok").every((t) => t.modelId === undefined), ov.map((t) => [t.id, t.modelId]));
+check("override ignored when Grok is switched off", challengeTasks(B, "d", undefined, "critique", ["grok", ...empty.disabled], { grok: "grok-4.3" }).every((t) => t.model !== "grok" && !t.modelId));
+const so = withOverrides([task("grok", "blind", B, undefined, undefined, true), task("gemini", "blind", B, undefined, undefined, true)], { grok: "grok-4.3" });
+check("second_opinion override: only the Grok task", so[0]?.modelId === "grok-4.3" && so[1]?.modelId === undefined, so);
+
+asked.length = 0;
+const g47 = await runTask({ ...empty, timeoutMs: 5_000 }, plain[0]!);
+check("no override: grok-4.7 is called (OpenRouter)", asked.join(",") === "x-ai/grok-4.7" && g47.ok && g47.taskLabel === "Grok 4.7 — blind", { asked, label: g47.taskLabel });
+asked.length = 0;
+const g43 = await runTask({ ...empty, timeoutMs: 5_000 }, ov[0]!);
+check("override: grok-4.3 is called (OpenRouter), named in the output", asked.join(",") === "x-ai/grok-4.3" && g43.ok && g43.taskLabel === "grok-4.3 — blind" && g43.slug === "x-ai/grok-4.3" && !g43.note, { asked, label: g43.taskLabel, slug: g43.slug });
+asked.length = 0;
+const won = await runTask({ ...empty, models: { grok: "grok-4.5" }, timeoutMs: 5_000 }, ov[0]!);
+check("override wins over the MODEL_GROK setting", asked.join(",") === "x-ai/grok-4.3" && won.ok, asked);
+asked.length = 0;
+const gbad = await runTask({ ...empty, timeoutMs: 5_000 }, { ...plain[0]!, modelId: "bad-model-1" });
+check("refused override: falls back to grok-4.7 with a warning", asked.join(",") === "x-ai/bad-model-1,x-ai/grok-4.7" && gbad.ok && (gbad.note ?? "").includes("model_overrides"), { asked, note: gbad.note });
+
+// xAI direct route: the model id sent to api.x.ai
+const realFetch = globalThis.fetch;
+const xaiAsked: string[] = [];
+globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+  const body = JSON.parse(String(init?.body ?? "{}")) as { model?: string };
+  xaiAsked.push(`${new URL(String(url)).host}:${body.model}`);
+  return new Response(JSON.stringify({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "xai answer", annotations: [] }] }], usage: { cost_in_usd_ticks: 1e8 } }), { status: 200 });
+}) as typeof fetch;
+const x47 = await runTask({ ...full, timeoutMs: 5_000 }, plain[0]!);
+const x43 = await runTask({ ...full, timeoutMs: 5_000 }, ov[0]!);
+check("xAI direct: grok-4.7 by default, grok-4.3 with the override", xaiAsked.join(",") === "api.x.ai:grok-4.7,api.x.ai:grok-4.3" && x47.slug === "xai/grok-4.7" && x43.slug === "xai/grok-4.3" && x43.route === "xai", { xaiAsked, s47: x47.slug, s43: x43.slug });
+globalThis.fetch = realFetch;
+
+// The tools themselves: schema exposed, argument carried into the job.
+type Reg = { cfg: { inputSchema: { safeParse(v: unknown): { success: boolean } } }; handler: (a: unknown, ctx: unknown) => Promise<{ isError?: boolean; content: Array<{ text: string }> }> };
+const tools: Record<string, Reg> = {};
+const started: JobParams[] = [];
+registerTools(
+  { registerTool: (name: string, cfg: Reg["cfg"], handler: Reg["handler"]) => void (tools[name] = { cfg, handler }) } as never,
+  { start: async (_id, p) => void started.push(p), state: async () => ({ status: "errored", error: "stub" }) },
+  () => empty,
+);
+for (const name of ["challenge", "second_opinion"]) {
+  const base = name === "challenge" ? { brief: B, draft: "d" } : { brief: B, mode: "blind" };
+  const sch = tools[name]!.cfg.inputSchema;
+  check(`${name} schema: model_overrides optional, validated`, sch.safeParse(base).success && sch.safeParse({ ...base, model_overrides: { grok: "grok-4.3" } }).success && !sch.safeParse({ ...base, model_overrides: { grok: "no spaces allowed" } }).success);
+  started.length = 0;
+  await tools[name]!.handler(base, undefined);
+  await tools[name]!.handler({ ...base, model_overrides: { grok: "grok-4.3" } }, undefined);
+  const ids = (p?: JobParams) => (p?.tasks ?? []).filter((t) => t.model === "grok").map((t) => t.modelId ?? "default");
+  check(`${name} tool: default without the argument, grok-4.3 with it`, started.length === 2 && ids(started[0]).every((i) => i === "default") && ids(started[0]).length >= 1 && ids(started[1]).every((i) => i === "grok-4.3") && ids(started[1]).length === ids(started[0]).length, started.map(ids));
+}
+
+// --- Gemini Carbon + Helium ---
+const offIds = (env: Record<string, string>) => settingsFrom({ OPENROUTER_API_KEY: "k", ...env }).disabled.filter((k) => k === "gemini" || k === "helium").join(",");
+check("Gemini off turns Helium off too; Helium can be off alone", offIds({ ENABLE_GEMINI: "false" }) === "gemini,helium" && offIds({ ENABLE_HELIUM: "false" }) === "helium" && offIds({}) === "");
+
+// A job whose parameters exceed what the runner can take is refused with a readable message, before anything starts.
+{
+  const big: JobParams[] = [];
+  const t2: Record<string, Reg> = {};
+  registerTools(
+    { registerTool: (name: string, cfg: Reg["cfg"], handler: Reg["handler"]) => void (t2[name] = { cfg, handler }) } as never,
+    { maxParamsBytes: 1_000_000, start: async (_id, p) => void big.push(p), state: async () => ({ status: "errored", error: "stub" }) },
+    () => settingsFrom({ OPENROUTER_API_KEY: "k", ENABLE_KIMI: "true", ENABLE_DEEPSEEK: "true", ENABLE_QWEN: "true", ENABLE_MISTRAL: "true" }),
+  );
+  const huge = await t2.challenge!.handler({ brief: "b".repeat(40_000), draft: "d".repeat(60_000) }, undefined);
+  check("oversized job: refused with the size and the limit, nothing started", huge.isError === true && huge.content[0]!.text.includes("Nothing was started or billed") && big.length === 0, huge.content[0]?.text);
+  await t2.challenge!.handler({ brief: B, draft: "d" }, undefined);
+  check("ordinary job on the same runner still starts", big.length === 1 && big[0]!.tasks.length === 11, big[0]?.tasks.length);
+}
 
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASS");
 process.exit(failures ? 1 : 0);

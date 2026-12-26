@@ -72,6 +72,8 @@ check("gemini markers", gem.text === `Le marché français est étroit. [[1]](${
 check("gemini cited vs consulted", gem.citations.length === 3 && !gem.citations[0]!.consulted && !gem.citations[1]!.consulted && gem.citations[2]!.consulted === true, gem.citations);
 check("gemini cost estimate", Math.abs(gem.costUsd - (1000 * 4 + 2000 * 20) / 1e6 - 2 * 0.014) < 1e-9, gem.costUsd);
 
+const heCost = parseGemini({ candidates: [{ content: { parts: [{ text: "x" }] } }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 2000 } }, "gemini-helium").costUsd;
+check("helium priced at $1.5 / $7.5", Math.abs(heCost - (1000 * 1.5 + 2000 * 7.5) / 1e6) < 1e-9, heCost);
 const gemTrunc = parseGemini({ candidates: [{ content: { parts: [{ text: "Début" }] }, finishReason: "MAX_TOKENS" }] });
 check("gemini truncated", gemTrunc.truncated === true && gemTrunc.text.includes("TRUNCATED"));
 const gemBlocked = parseGemini({ promptFeedback: { blockReason: "SAFETY" } });
@@ -108,7 +110,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.startsWith("https://generativelanguage.googleapis.com/")) {
     const h = new Headers(init?.headers);
-    if (!url.includes("/models/gemini-4-neon:generateContent") || h.get("x-goog-api-key") !== "gk") return new Response("bad", { status: 400 });
+    if (!/\/models\/(gemini-4-neon|gemini-helium):/.test(url) || !url.includes(":generateContent") || h.get("x-goog-api-key") !== "gk") return new Response("bad", { status: 400 });
     return Response.json({ candidates: [{ content: { parts: [{ text: "OK direct" }] }, finishReason: "STOP", groundingMetadata: { webSearchQueries: ["q"], groundingChunks: [{ web: { uri: "https://real.example/", title: "real" } }] } }] });
   }
   if (url.startsWith("https://api.openai.com/")) {
@@ -117,6 +119,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     return Response.json({ status: "completed", output: [{ type: "web_search_call", action: { type: "search", queries: ["q1"] } }, { type: "message", content: [{ type: "output_text", text: "OK openai" }] }], usage: { input_tokens: 10, output_tokens: 10 } });
   }
   if (url.startsWith("https://openrouter.ai/")) {
+    const { model } = JSON.parse(String(init?.body));
+    if (model === "google/gemini-4-carbon") return new Response("model banned on this account", { status: 403 });
     return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "OK via OpenRouter" }] }], usage: { cost: 0.01 } });
   }
   return new Response("", { status: 404 });
@@ -127,6 +131,14 @@ const g = await callModel("grok", { ...base, xaiKey: "bad" });
 check("grok fallback to openrouter", g.ok && g.route === "openrouter" && !!g.note?.includes("HTTP 401"), { route: g.route, note: g.note });
 const gm = await callModel("gemini", { ...base, geminiKey: "gk", slug: "google/gemini-4-argon", geminiDirectModel: "gemini-4-neon" });
 check("gemini direct model override (independent of OpenRouter slug)", gm.ok && gm.route === "google" && gm.slug === "google/gemini-4-neon" && gm.queries?.[0] === "q" && gm.citations[0]?.consulted === true, gm);
+const he = await callModel("helium", { ...base, geminiKey: "gk", geminiDirectModel: "gemini-4-neon" });
+check("helium direct: own model id, not the Gemini override", he.ok && he.route === "google" && he.model === "helium" && he.slug === "google/gemini-helium", he);
+const heOr = await callModel("helium", base);
+check("helium without key -> openrouter", heOr.ok && heOr.slug === "google/gemini-helium" && !heOr.note, heOr);
+const carbon = await callModel("gemini", base);
+check("carbon refused on OpenRouter -> argon, with a note", carbon.ok && carbon.slug === "google/gemini-4-argon" && !!carbon.note?.includes("gemini-4-carbon failed"), carbon);
+const both = await callModel("gemini", { ...base, geminiKey: "bad" });
+check("Google direct and carbon both refused -> argon, both notes kept", both.ok && both.slug === "google/gemini-4-argon" && !!both.note?.includes("Direct google") && both.note.includes("gemini-4-carbon failed"), both);
 const o = await callModel("openai", { ...base, openaiKey: "ok" });
 check("openai direct", o.ok && o.route === "openai" && o.slug === "openai/gpt-6.2-astra" && o.queries?.[0] === "q1", o);
 const oNoKey = await callModel("openai", base);

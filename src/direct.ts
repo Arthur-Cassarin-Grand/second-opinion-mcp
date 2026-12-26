@@ -8,7 +8,10 @@ type Spec = (typeof MODELS)[keyof typeof MODELS];
 
 // Fallback prices, used only when the provider returns no cost (USD).
 const XAI_PRICE = { inPerM: 2, outPerM: 6, perXPost: 0.005, perXUser: 0.01, perWebSearch: 0.005 };
-const GEMINI_PRICE = { inPerM: 4, outPerM: 20, perQuery: 0.014 }; // queries: first 5,000/month free, not counted here
+// By model family, checked 2026-12-26. Unknown ids are priced as Carbon.
+const geminiPrice = (id: string) =>
+  /helium|hydrogen/.test(id) ? { inPerM: 1.5, outPerM: 7.5 } : /neon/.test(id) ? { inPerM: 3, outPerM: 15 } : { inPerM: 4, outPerM: 20 };
+const GOOGLE_QUERY_PRICE = 0.014; // first 5,000/month free, not counted here
 
 function fail(base: Partial<ModelResult> & Pick<ModelResult, "model" | "label" | "slug">, started: number, error: string): ModelResult {
   const r: ModelResult = { ...base, ok: false, text: "", citations: [], searchCalls: 0, latencyMs: Date.now() - started, error };
@@ -243,10 +246,10 @@ interface GeminiResponse {
   error?: unknown;
 }
 
-export async function callGemini(spec: Spec, opts: CallOpts): Promise<ModelResult> {
+export async function callGemini(model: "gemini" | "helium", spec: Spec, opts: CallOpts): Promise<ModelResult> {
   const started = Date.now();
-  const id = spec.directId ?? "gemini-4-argon";
-  const base = { model: "gemini" as const, label: spec.label, slug: `google/${id}`, route: "google" as const };
+  const id = spec.directId ?? "gemini-4-carbon";
+  const base = { model, label: spec.label, slug: `google/${id}`, route: "google" as const };
   const body: Record<string, unknown> = {
     systemInstruction: { parts: [{ text: opts.system }] },
     contents: [{ role: "user", parts: [{ text: opts.user }] }],
@@ -265,7 +268,7 @@ export async function callGemini(spec: Spec, opts: CallOpts): Promise<ModelResul
     if (!res.ok) return fail(base, started, `HTTP ${res.status}: ${raw.slice(0, 800)}`);
     const data = JSON.parse(raw) as GeminiResponse;
     if (data.error) return fail(base, started, JSON.stringify(data.error).slice(0, 800));
-    const parsed = parseGemini(data);
+    const parsed = parseGemini(data, id);
     await resolveGroundingRedirects(parsed);
     const result: ModelResult = { ...base, ...parsed, latencyMs: Date.now() - started };
     log(result);
@@ -275,7 +278,7 @@ export async function callGemini(spec: Spec, opts: CallOpts): Promise<ModelResul
   }
 }
 
-export function parseGemini(data: GeminiResponse) {
+export function parseGemini(data: GeminiResponse, id = "gemini-4-carbon") {
   const cand = data.candidates?.[0];
   let text = (cand?.content?.parts ?? [])
     .filter((p) => !p.thought && typeof p.text === "string")
@@ -319,9 +322,10 @@ export function parseGemini(data: GeminiResponse) {
   const truncated = finish === "MAX_TOKENS";
   if (truncated && text) text += `\n\n> ⚠️ TRUNCATED by the provider (MAX_TOKENS): the answer above is cut.`;
   const u = data.usageMetadata ?? {};
+  const price = geminiPrice(id);
   const costUsd =
-    (((u.promptTokenCount ?? 0) + (u.toolUsePromptTokenCount ?? 0)) * GEMINI_PRICE.inPerM + ((u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0)) * GEMINI_PRICE.outPerM) / 1e6 +
-    queries.length * GEMINI_PRICE.perQuery;
+    (((u.promptTokenCount ?? 0) + (u.toolUsePromptTokenCount ?? 0)) * price.inPerM + ((u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0)) * price.outPerM) / 1e6 +
+    queries.length * GOOGLE_QUERY_PRICE;
   const error = text
     ? undefined
     : data.promptFeedback?.blockReason
