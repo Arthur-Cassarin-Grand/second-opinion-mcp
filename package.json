@@ -7,10 +7,11 @@
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.local.json",
     "types": "wrangler types",
-    "test": "esbuild test/parsers.ts --bundle --platform=node --format=esm --outfile=.test-out/parsers.mjs --log-level=warning && node .test-out/parsers.mjs && esbuild test/local.ts --bundle --platform=node --format=esm --loader:.md=text --outfile=.test-out/local.mjs --log-level=warning && node .test-out/local.mjs",
+    "test": "esbuild test/parsers.ts --bundle --platform=node --format=esm --outfile=.test-out/parsers.mjs --log-level=warning && node .test-out/parsers.mjs && esbuild test/local.ts --bundle --platform=node --format=esm --loader:.md=text --outfile=.test-out/local.mjs --log-level=warning && node .test-out/local.mjs && esbuild test/audio.ts --bundle --platform=node --format=esm --loader:.md=text --outfile=.test-out/audio.mjs --log-level=warning && node .test-out/audio.mjs && esbuild test/music.ts --bundle --platform=node --format=esm --loader:.md=text --outfile=.test-out/music.mjs --log-level=warning && node .test-out/music.mjs",
     "build:desktop": "esbuild src/local.ts --bundle --platform=node --target=node20 --format=cjs --loader:.md=text --legal-comments=none --outfile=desktop/server/index.js --log-level=warning",
     "pack:desktop": "npm run build:desktop && mcpb validate desktop/manifest.json && mcpb pack desktop second-opinion.mcpb",
-    "test:desktop": "npm run build:desktop && node test/stdio-smoke.mjs"
+    "test:desktop": "npm run build:desktop && node test/stdio-smoke.mjs",
+    "test:worker": "node test/worker-smoke.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
@@ -25,7 +26,7 @@
     "typescript": "^7.0.2",
     "wrangler": "^4.172.1"
   },
-  "version": "2.9.6",
+  "version": "2.11.1",
   "description": "MCP server (Cloudflare Worker or local Claude Desktop extension): Grok, Gemini and GPT challenge Claude's answers with sourced web search.",
   "license": "MIT",
   "cloudflare": {

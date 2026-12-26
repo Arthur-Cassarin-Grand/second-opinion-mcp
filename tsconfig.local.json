@@ -11,7 +11,7 @@
   "include": [
     "src/local.ts",
     "src/md.d.ts",
-    "test/local.ts"
+    "test/local.ts", "test/audio.ts", "test/music.ts"
   ],
   "exclude": []
 }

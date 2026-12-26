@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "second-opinion",
   "display_name": "Second opinion",
-  "version": "2.9.6",
+  "version": "2.11.1",
   "description": "GPT (et en option Grok, Gemini, Kimi, DeepSeek, Qwen, Mistral) contestent les réponses de Claude, avec leurs propres recherches web.",
   "long_description": "🔴 **Après avoir collé votre clé, cliquez sur « Enregistrer » en bas des réglages**, sinon elle n'est pas gardée.\n\nAprès une réponse de Claude sur un sujet de jugement (analyse de marché, stratégie, copywriting), lancez **/challenge** depuis le menu **+** de la conversation. Par défaut, GPT critique la réponse de Claude avec sa propre recherche web, et un Claude vierge (sans contexte) répond à la même question. Vous pouvez ajouter Grok, Gemini, Kimi, DeepSeek, Qwen et Mistral dans les réglages ; les modèles chinois passent par des hébergeurs en Europe ou aux États-Unis, jamais en Chine. Claude liste ensuite les désaccords.\n\nSeule la clé **OpenRouter** est obligatoire. Les clés xAI, Google et OpenAI sont facultatives : elles prouvent quelles recherches ont été faites (X, Google, pages lues).\n\nCoût : environ 1 € par exécution, facturé sur vos clés. Durée : 1 à 3 minutes. La question et la réponse de Claude partent chez les fournisseurs des modèles cochés (via OpenRouter, ou en direct avec leurs clés).",
   "author": {
@@ -60,7 +60,7 @@
   "tools": [
     {
       "name": "challenge",
-      "description": "Protocole complet : Grok et Gemini à l'aveugle et en critique, GPT en critique, plus une référence Claude sans contexte."
+      "description": "Protocole complet : Grok et Gemini à l'aveugle et en critique, Gemini Helium et GPT en critique, plus une référence Claude sans contexte."
     },
     {
       "name": "get_second_opinion",
@@ -113,7 +113,7 @@
     "enable_gemini": {
       "type": "boolean",
       "title": "Ajouter Gemini (facultatif)",
-      "description": "Gemini (recherche Google), à l'aveugle et en critique. Environ 0,20 $ de plus. Une case décochée l'emporte toujours sur ce que Claude demande.",
+      "description": "Gemini 4 Carbon (recherche Google), à l'aveugle et en critique, plus une critique par Gemini Helium. Environ 0,25 $ de plus. Une case décochée l'emporte toujours sur ce que Claude demande.",
       "default": false,
       "required": false
     },
@@ -190,7 +190,7 @@
     "model_gemini": {
       "type": "string",
       "title": "Modèle Gemini (avancé)",
-      "description": "Laissez vide pour le modèle par défaut (google/gemini-4-argon via OpenRouter, gemini-4-carbon avec une clé Google). Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
+      "description": "Laissez vide pour le modèle par défaut (gemini-4-carbon). Ce réglage ne change pas la critique de Gemini Helium. Sinon, collez le nom du modèle tel qu'il figure sur openrouter.ai/models, par exemple anthropic/claude-fable-5.2. Si le nom est refusé, le modèle par défaut est utilisé avec un avertissement.",
       "default": "",
       "required": false
     },

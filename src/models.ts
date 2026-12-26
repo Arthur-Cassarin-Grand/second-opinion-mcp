@@ -1,8 +1,8 @@
 // Challenger models. Grok and Gemini go direct to xAI / Google when their API keys are set
 // (to prove which search sources were used); everything else goes through OpenRouter.
-// Slugs checked on 2026-12-09. Change them here only.
+// Slugs checked on 2026-12-09 (Gemini: 2026-12-26). Change them here only.
 
-export type ModelKey = "grok" | "gemini" | "openai" | "claude" | "kimi" | "deepseek" | "qwen" | "mistral" | "muse";
+export type ModelKey = "grok" | "gemini" | "helium" | "openai" | "claude" | "kimi" | "deepseek" | "qwen" | "mistral" | "muse";
 
 interface ModelSpec {
   slug: string;
@@ -13,6 +13,8 @@ interface ModelSpec {
   provider?: Record<string, unknown>;
   /** Model id on the provider's own API, when called direct. */
   directId?: string;
+  /** OpenRouter slug tried once if `slug` is refused quickly. */
+  fallbackSlug?: string;
 }
 
 export const MODELS: Record<ModelKey, ModelSpec> = {
@@ -26,16 +28,25 @@ export const MODELS: Record<ModelKey, ModelSpec> = {
     directId: "grok-4.7",
   },
   gemini: {
-    // OpenRouter slug (GEMINI_SLUG overrides). gemini-4-carbon was refused on some OpenRouter accounts (Dec 2026).
-    slug: "google/gemini-4-argon",
-    label: "Gemini 4",
+    // Google's strongest reasoning model (GEMINI_SLUG overrides). It was refused on some OpenRouter
+    // accounts (Dec 2026), hence the fallback to Argon, its deprecated predecessor.
+    slug: "google/gemini-4-carbon",
+    fallbackSlug: "google/gemini-4-argon",
+    label: "Gemini 4 Carbon",
     // engine "native" = Grounding with Google Search when OpenRouter supports it
     // for this model; otherwise OpenRouter falls back to Exa. Check `search_calls`
     // and citations in the output.
     search: { engine: "native", max_results: 8 },
-    // Google API id (GEMINI_DIRECT_MODEL overrides). Argon is closed to new API keys and is
-    // redirected to Carbon by Google from 2026-12-15; same price ($4 / $20 per M tokens).
+    // Google API id (GEMINI_DIRECT_MODEL overrides).
     directId: "gemini-4-carbon",
+  },
+  helium: {
+    // Newest Gemini (GA 2026-12-18), fast and cheap ($1.5 / $7.5 per M tokens): one extra critique next to Carbon.
+    // Same API key and same on/off switch as Gemini.
+    slug: "google/gemini-helium",
+    label: "Gemini Helium",
+    search: { engine: "native", max_results: 8 },
+    directId: "gemini-helium",
   },
   openai: {
     slug: "openai/gpt-6.2-astra",
@@ -150,17 +161,27 @@ export async function callModel(key: ModelKey, opts: CallOpts): Promise<ModelRes
   if (key === "grok" && opts.xaiKey) direct = await callXai({ ...MODELS.grok, ...over }, opts);
   else if (key === "gemini" && opts.geminiKey) {
     const directId = opts.directId || opts.geminiDirectModel || MODELS.gemini.directId;
-    direct = await callGemini({ ...MODELS.gemini, ...(directId ? { directId } : {}) }, opts);
-  } else if (key === "openai" && opts.openaiKey) direct = await callOpenAI({ ...MODELS.openai, ...over }, opts);
+    direct = await callGemini("gemini", { ...MODELS.gemini, ...(directId ? { directId } : {}) }, opts);
+  } else if (key === "helium" && opts.geminiKey) direct = await callGemini("helium", { ...MODELS.helium, ...over }, opts);
+  else if (key === "openai" && opts.openaiKey) direct = await callOpenAI({ ...MODELS.openai, ...over }, opts);
   if (!direct) return callOpenRouter(key, opts);
   // Fast direct failure (bad key, quota, unknown model): fall back to OpenRouter rather than lose the pass.
   // Not after a timeout or a long call: the workflow step would run out of time.
   if (direct.ok || /^timeout/.test(direct.error ?? "") || direct.latencyMs > 30_000) return direct;
   const fb = await callOpenRouter(key, opts);
-  return { ...fb, note: `Direct ${direct.route} call failed (${(direct.error ?? "").slice(0, 200)}); fell back to OpenRouter: search sources are NOT proven for this pass.` };
+  return { ...fb, note: `Direct ${direct.route} call failed (${(direct.error ?? "").slice(0, 200)}); fell back to OpenRouter: search sources are NOT proven for this pass.` + (fb.note ? ` ${fb.note}` : "") };
 }
 
 async function callOpenRouter(key: ModelKey, opts: CallOpts): Promise<ModelResult> {
+  const r = await openRouterOnce(key, opts);
+  const { slug, fallbackSlug } = MODELS[key];
+  // Only for the built-in model: a model chosen by the user has its own fallback (runTask).
+  if (r.ok || !fallbackSlug || r.slug !== slug || /^timeout/.test(r.error ?? "") || r.latencyMs > 30_000) return r;
+  const fb = await openRouterOnce(key, { ...opts, slug: fallbackSlug });
+  return { ...fb, note: `${slug} failed on OpenRouter (${(r.error ?? "").slice(0, 160)}); this pass used ${fallbackSlug} instead.` };
+}
+
+async function openRouterOnce(key: ModelKey, opts: CallOpts): Promise<ModelResult> {
   const spec = { ...MODELS[key], ...(opts.slug ? { slug: opts.slug } : {}) };
   const started = Date.now();
   const base = { model: key, label: spec.label, slug: spec.slug, route: "openrouter" as const };
